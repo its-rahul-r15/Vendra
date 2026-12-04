@@ -1,0 +1,60 @@
+{
+  "tasks": [
+    {
+      "id": "T001",
+      "title": "Connecting Admin Google sign-in",
+      "requirements": ["REQ-002"],
+      "status": "completed",
+      "dependsOn": []
+    },
+    {
+      "id": "T002",
+      "title": "Aligning Firebase Admin credentials and verification",
+      "requirements": ["REQ-001"],
+      "status": "completed",
+      "dependsOn": []
+    },
+    {
+      "id": "T003",
+      "title": "Hardening seller onboarding and store resolution",
+      "requirements": ["REQ-003"],
+      "status": "completed",
+      "dependsOn": ["T002"]
+    },
+    {
+      "id": "T004",
+      "title": "Implementing seller catalog and ownership controls",
+      "requirements": ["REQ-004"],
+      "status": "completed",
+      "dependsOn": ["T003"]
+    },
+    {
+      "id": "T005",
+      "title": "Implementing seller order fulfillment",
+      "requirements": ["REQ-005"],
+      "status": "completed",
+      "dependsOn": ["T003"]
+    },
+    {
+      "id": "T006",
+      "title": "Implementing seller return decisions",
+      "requirements": ["REQ-006"],
+      "status": "completed",
+      "dependsOn": ["T005"]
+    },
+    {
+      "id": "T007",
+      "title": "Implementing seller operations dashboard",
+      "requirements": ["REQ-007"],
+      "status": "completed",
+      "dependsOn": ["T004", "T005", "T006"]
+    },
+    {
+      "id": "T008",
+      "title": "Verifying security and end-to-end behavior",
+      "requirements": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008"],
+      "status": "in_progress",
+      "dependsOn": ["T001", "T002", "T003", "T004", "T005", "T006", "T007"]
+    }
+  ]
+}

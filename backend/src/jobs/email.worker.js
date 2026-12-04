@@ -17,9 +17,6 @@ const worker = new Worker(
       case 'order-receipt':
         logger.info('[EmailWorker] Order receipt email sent', { email: data.email, orderId: data.orderId });
         break;
-      case 'password-reset':
-        logger.info('[EmailWorker] Password reset email sent', { email: data.email });
-        break;
       default:
         logger.warn('[EmailWorker] Unknown email job name', { name });
     }

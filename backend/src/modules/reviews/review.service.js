@@ -32,10 +32,13 @@ async function createReview(userId, { orderId, rating, text, images }) {
   if (existing) throw new ConflictError('You have already reviewed this order');
 
   const targetRestaurant = order.restaurant || order.vendorId;
+  const firstListingId = order.items?.find((i) => i.listingId)?.listingId || undefined;
 
   const review = await Review.create({
     user: userId,
     restaurant: targetRestaurant,
+    vendorId: order.vendorId || undefined,
+    listingId: firstListingId,
     order: orderId,
     rating,
     text,

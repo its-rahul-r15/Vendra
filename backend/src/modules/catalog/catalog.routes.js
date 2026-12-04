@@ -3,10 +3,11 @@
 const { Router } = require('express');
 const controller = require('./catalog.controller');
 const { authenticate } = require('../../middlewares/auth.middleware');
-const { requirePermission } = require('../../middlewares/rbac.middleware');
-const { PERMISSIONS } = require('../../common/constants/roles');
+const { requirePermission, requireRole } = require('../../middlewares/rbac.middleware');
+const { PERMISSIONS, ROLES } = require('../../common/constants/roles');
 
 const router = Router();
+const requireCatalogAdmin = requireRole(ROLES.ADMIN, ROLES.CATALOG_ADMIN);
 
 // Public read endpoints
 router.get('/categories', (req, res) => controller.getCategories(req, res));
@@ -20,54 +21,54 @@ router.get('/hero-configs', (req, res) => controller.getPublicHeroConfigs(req, r
 router.get(
   '/admin/products',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_READ),
+  requireCatalogAdmin,
   (req, res) => controller.listCommerceProducts(req, res)
 );
 router.post(
   '/admin/products',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.createCommerceProduct(req, res)
 );
 router.patch(
   '/admin/products/:listingId',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.updateCommerceProduct(req, res)
 );
 router.delete(
   '/admin/products/:listingId',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.deleteCommerceProduct(req, res)
 );
 
-// Admin & Merchant write endpoints
+// Admin master data and ownership-checked vendor writes
 router.post(
   '/categories',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.createCategory(req, res)
 );
 
 router.patch(
   '/categories/:id',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.updateCategory(req, res)
 );
 
 router.delete(
   '/categories/:id',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.deleteCategory(req, res)
 );
 
 router.post(
   '/items/master',
   authenticate,
-  requirePermission(PERMISSIONS.CATALOG_WRITE),
+  requireCatalogAdmin,
   (req, res) => controller.createMasterItem(req, res)
 );
 

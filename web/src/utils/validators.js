@@ -30,12 +30,20 @@ export function validateEmail(email, isRequired = false) {
   return null
 }
 
-export function validatePassword(password, isRequired = true) {
-  if (!password) {
-    return isRequired ? 'Password is required' : null
+export function validatePan(pan) {
+  if (!pan || !pan.trim()) return null
+  const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/
+  if (!panRegex.test(pan.trim().toUpperCase())) {
+    return 'Invalid PAN format (e.g. ABCDE1234F)'
   }
-  if (password.length < 8) {
-    return 'Password must be at least 8 characters long'
+  return null
+}
+
+export function validateIfsc(ifsc) {
+  if (!ifsc || !ifsc.trim()) return null
+  const ifscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/
+  if (!ifscRegex.test(ifsc.trim().toUpperCase())) {
+    return 'Invalid IFSC code (e.g. HDFC0001234)'
   }
   return null
 }

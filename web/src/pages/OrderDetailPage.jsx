@@ -38,6 +38,9 @@ export function OrderDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
+  const [showReturnModal, setShowReturnModal] = useState(false)
+  const [returnReason, setReturnReason] = useState('')
+  const [requestingReturn, setRequestingReturn] = useState(false)
 
   useEffect(() => {
     if (!ready) return
@@ -45,8 +48,8 @@ export function OrderDetailPage() {
 
     ordersApi
       .get(id)
-      .then(({ order: ord }) => {
-        if (active) setOrder(ord)
+      .then((ord) => {
+        if (active) setOrder(ord?.order || ord)
       })
       .catch((err) => {
         if (active) toast(err.message, 'error')
@@ -81,10 +84,11 @@ export function OrderDetailPage() {
     )
   }
 
-  const status = String(order.status || 'PLACED').toUpperCase()
+  const status = String(order.orderStatus || order.status || 'PLACED').toUpperCase()
   const isCancelled = status === 'CANCELLED' || status === 'REJECTED'
   const isDelivered = status === 'DELIVERED'
   const canCancel = ['PLACED', 'PAYMENT_PENDING', 'CONFIRMED'].includes(status)
+  const canRequestReturn = isDelivered && (!order.returnRequest?.status || order.returnRequest.status === 'NONE')
 
   const totalPaise =
     order.totalAmount ??
@@ -108,12 +112,31 @@ export function OrderDetailPage() {
       toast('Order cancelled successfully', 'info')
       setShowCancelModal(false)
       // Refresh order details
-      const res = await ordersApi.get(id)
-      setOrder(res.order)
+      const updated = await ordersApi.get(id)
+      setOrder(updated?.order || updated)
     } catch (err) {
       toast(err.message || 'Could not cancel order', 'error')
     } finally {
       setCancelling(false)
+    }
+  }
+
+  async function handleRequestReturn() {
+    if (returnReason.trim().length < 3) {
+      toast('Please enter a reason for returning this order', 'error')
+      return
+    }
+    setRequestingReturn(true)
+    try {
+      const updated = await ordersApi.requestReturn(id, { reason: returnReason.trim() })
+      setOrder(updated?.order || updated)
+      setShowReturnModal(false)
+      setReturnReason('')
+      toast('Return request submitted to seller', 'success')
+    } catch (err) {
+      toast(err.message || 'Could not submit return request', 'error')
+    } finally {
+      setRequestingReturn(false)
     }
   }
 
@@ -154,6 +177,17 @@ export function OrderDetailPage() {
                 className="text-xs border-[#b82828] text-[#b82828] hover:bg-[#b82828] hover:text-white"
               >
                 Cancel Order
+              </Button>
+            ) : null}
+
+            {canRequestReturn ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowReturnModal(true)}
+                className="text-xs"
+              >
+                Request Return
               </Button>
             ) : null}
           </div>
@@ -311,6 +345,33 @@ export function OrderDetailPage() {
                 className="bg-[#b82828] border-[#b82828] hover:bg-[#991b1b]"
               >
                 {cancelling ? 'Cancelling…' : 'Confirm Cancel'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Return Request Modal */}
+      {showReturnModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl animate-rise">
+            <h3 className="text-lg font-bold text-[#0a0a0a]">Request Return</h3>
+            <p className="mt-1 text-xs text-[#737069]">
+              Describe why you would like to return items from this order.
+            </p>
+            <textarea
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder="e.g. Wrong size, damaged item, quality issue"
+              rows={3}
+              className="mt-4 w-full rounded-xl border border-[#e7e5df] p-3 text-sm text-[#121212] outline-none focus:border-[#0a0a0a]"
+            />
+            <div className="mt-5 flex justify-end gap-3">
+              <Button variant="outline" size="sm" onClick={() => setShowReturnModal(false)}>
+                Close
+              </Button>
+              <Button variant="primary" size="sm" disabled={requestingReturn} onClick={handleRequestReturn}>
+                {requestingReturn ? 'Submitting…' : 'Submit Return'}
               </Button>
             </div>
           </div>

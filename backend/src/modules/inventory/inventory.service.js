@@ -116,6 +116,29 @@ class InventoryService {
         orderId,
         actor: actor ? { id: actor.id, role: actor.role } : null,
       });
+
+      if (updated && updated.stock.available <= (updated.stock.reorderLevel ?? 5)) {
+        try {
+          const Vendor = require('../vendors/vendor.model');
+          const Notification = require('../notifications/notification.model');
+          const CatalogItem = require('../catalog/catalogItem.model');
+          const [vendor, itemDoc] = await Promise.all([
+            Vendor.findById(listing.vendorId).select('ownerId').lean(),
+            CatalogItem.findById(listing.itemId).select('name').lean(),
+          ]);
+          if (vendor?.ownerId) {
+            await Notification.create({
+              user: vendor.ownerId,
+              title: 'Low Stock Alert',
+              body: `"${itemDoc?.name || 'Product'}" is running low (${updated.stock.available} remaining).`,
+              type: 'low_stock',
+              data: { listingId: String(listing._id), available: String(updated.stock.available) },
+            });
+          }
+        } catch {
+          // non-blocking low stock alert
+        }
+      }
     }
   }
 

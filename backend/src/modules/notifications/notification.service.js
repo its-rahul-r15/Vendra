@@ -1,6 +1,6 @@
 'use strict';
 
-const { notificationQueue, emailQueue, smsQueue } = require('../../config/queue');
+const { notificationQueue, emailQueue } = require('../../config/queue');
 const Notification = require('./notification.model');
 const User = require('../users/user.model');
 const logger = require('../../config/logger');
@@ -63,10 +63,6 @@ async function sendWelcomeEmail(userId, email, name) {
   await emailQueue.add('welcome', { userId, email, name });
 }
 
-async function sendOtpSms(phone, otp) {
-  await smsQueue.add('otp', { phone, otp });
-}
-
 async function getUserNotifications(userId, { page = 1, limit = 20 } = {}) {
   const skip = (page - 1) * limit;
   const [notifications, total, unreadCount] = await Promise.all([
@@ -105,7 +101,6 @@ module.exports = {
   notifyOrderStatusChange,
   notifyPaymentSuccess,
   sendWelcomeEmail,
-  sendOtpSms,
   getUserNotifications,
   markAsRead,
   updateDeviceToken,

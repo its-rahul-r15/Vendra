@@ -1,5 +1,6 @@
 'use strict';
 
+const { v4: uuidv4 } = require('uuid');
 const CheckoutSession = require('./checkoutSession.model');
 const Order = require('../orders/order.model');
 const VendorListing = require('../catalog/vendorListing.model');
@@ -29,6 +30,23 @@ class CheckoutService {
   }) {
     if (!items || items.length === 0) {
       throw new BusinessError('Cart is empty', ERROR_CODES.CART_EMPTY);
+    }
+
+    const key = (idempotencyKey && String(idempotencyKey).trim() !== 'null' && String(idempotencyKey).trim() !== 'undefined')
+      ? String(idempotencyKey).trim()
+      : `chk_${uuidv4()}`;
+
+    if (idempotencyKey && String(idempotencyKey).trim() !== 'null' && String(idempotencyKey).trim() !== 'undefined') {
+      const existing = await CheckoutSession.findOne({ idempotencyKey: key }).populate('orders');
+      if (existing) {
+        return {
+          session: existing,
+          orders: existing.orders || [],
+          razorpayOrderId: existing.razorpayOrderId,
+          amountPaise: existing.pricing?.totalPaise,
+          keyId: require('../../config/env').razorpay.keyId,
+        };
+      }
     }
 
     // 1. Fetch listings and validate availability
@@ -137,7 +155,7 @@ class CheckoutService {
       couponCode,
       paymentMethod,
       expiresAt,
-      idempotencyKey,
+      idempotencyKey: key,
       status: 'PAYMENT_PENDING',
     });
 
@@ -203,6 +221,26 @@ class CheckoutService {
       await inventoryService.commitReservation(reservationItems, null, actor);
       session.status = 'PAID';
       await session.save();
+
+      // Notify sellers of incoming COD orders
+      try {
+        const Notification = require('../notifications/notification.model');
+        for (const order of createdOrders) {
+          const group = vendorGroups[String(order.vendorId)];
+          const ownerId = group?.vendor?.ownerId;
+          if (ownerId) {
+            await Notification.create({
+              user: ownerId,
+              title: `New Order ${order.orderNumber}`,
+              body: `You received a new COD order with ${order.items?.length || 1} item(s).`,
+              type: 'new_order',
+              data: { orderId: String(order._id), vendorId: String(order.vendorId) },
+            });
+          }
+        }
+      } catch {
+        // non-blocking
+      }
     }
 
     return {
@@ -210,6 +248,7 @@ class CheckoutService {
       orders: createdOrders,
       razorpayOrderId: session.razorpayOrderId,
       amountPaise: totalPaise,
+      keyId: require('../../config/env').razorpay.keyId,
     };
   }
 

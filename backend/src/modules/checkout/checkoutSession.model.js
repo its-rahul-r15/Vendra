@@ -42,7 +42,7 @@ const checkoutSessionSchema = new mongoose.Schema(
     },
 
     expiresAt: { type: Date, required: true, index: true },
-    idempotencyKey: { type: String, unique: true, sparse: true },
+    idempotencyKey: { type: String, index: true },
   },
   {
     timestamps: true,
@@ -59,4 +59,8 @@ const checkoutSessionSchema = new mongoose.Schema(
 checkoutSessionSchema.index({ expiresAt: 1, status: 1 });
 
 const CheckoutSession = mongoose.model('CheckoutSession', checkoutSessionSchema);
+
+// Safely drop any legacy unique index on idempotencyKey that may cause duplicate null clashes
+CheckoutSession.collection.dropIndex('idempotencyKey_1').catch(() => { });
+
 module.exports = CheckoutSession;

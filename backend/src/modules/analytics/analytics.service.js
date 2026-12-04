@@ -10,20 +10,21 @@ async function getRestaurantAnalytics(restaurantId, { days = 30 } = {}) {
 
   const objectId = new mongoose.Types.ObjectId(restaurantId);
 
+  const storeFilter = { $or: [{ restaurant: objectId }, { vendorId: objectId }] };
+
   const [salesTrend, summary, topItems] = await Promise.all([
     Order.aggregate([
       {
         $match: {
-          restaurant: objectId,
-          orderStatus: ORDER_STATUS.DELIVERED,
-          paymentStatus: PAYMENT_STATUS.PAID,
+          ...storeFilter,
+          orderStatus: { $in: [ORDER_STATUS.DELIVERED, 'delivered', 'DELIVERED'] },
           createdAt: { $gte: sinceDate },
         },
       },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          revenue: { $sum: '$subtotal' },
+          revenue: { $sum: { $ifNull: ['$pricing.totalPaise', '$subtotal'] } },
           ordersCount: { $sum: 1 },
         },
       },
@@ -33,18 +34,17 @@ async function getRestaurantAnalytics(restaurantId, { days = 30 } = {}) {
     Order.aggregate([
       {
         $match: {
-          restaurant: objectId,
-          orderStatus: ORDER_STATUS.DELIVERED,
-          paymentStatus: PAYMENT_STATUS.PAID,
+          ...storeFilter,
+          orderStatus: { $in: [ORDER_STATUS.DELIVERED, 'delivered', 'DELIVERED'] },
           createdAt: { $gte: sinceDate },
         },
       },
       {
         $group: {
           _id: null,
-          totalRevenue: { $sum: '$subtotal' },
+          totalRevenue: { $sum: { $ifNull: ['$pricing.totalPaise', '$subtotal'] } },
           totalOrders: { $sum: 1 },
-          avgOrderValue: { $avg: '$subtotal' },
+          avgOrderValue: { $avg: { $ifNull: ['$pricing.totalPaise', '$subtotal'] } },
         },
       },
     ]),
@@ -52,8 +52,8 @@ async function getRestaurantAnalytics(restaurantId, { days = 30 } = {}) {
     Order.aggregate([
       {
         $match: {
-          restaurant: objectId,
-          orderStatus: ORDER_STATUS.DELIVERED,
+          ...storeFilter,
+          orderStatus: { $in: [ORDER_STATUS.DELIVERED, 'delivered', 'DELIVERED'] },
           createdAt: { $gte: sinceDate },
         },
       },

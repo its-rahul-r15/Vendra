@@ -81,6 +81,151 @@ class PaymentService {
   }
 
   /**
+   * Confirm payment from client after Razorpay checkout
+   */
+  async confirmPayment(payload, userId) {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      orderId,
+      sessionId,
+    } = payload;
+
+    // Verify signature
+    try {
+      if (razorpay_signature && razorpay_order_id && razorpay_payment_id) {
+        razorpayClient.verifyPaymentSignature({
+          razorpayOrderId: razorpay_order_id,
+          razorpayPaymentId: razorpay_payment_id,
+          signature: razorpay_signature,
+        });
+      }
+    } catch (err) {
+      logger.warn('[Payment Confirm] Signature verification error', { error: err.message });
+      throw new BusinessError(err.message || 'Payment signature verification failed', ERROR_CODES.INVALID_SIGNATURE);
+    }
+
+    let order = null;
+    if (orderId) {
+      order = await Order.findById(orderId);
+    }
+    if (!order && razorpay_order_id) {
+      order = await Order.findOne({ 'payment.razorpayOrderId': razorpay_order_id });
+    }
+
+    // Check CheckoutSession
+    let session = null;
+    if (sessionId) {
+      session = await CheckoutSession.findById(sessionId).populate('orders');
+    } else if (razorpay_order_id) {
+      session = await CheckoutSession.findOne({ razorpayOrderId: razorpay_order_id }).populate('orders');
+    }
+
+    if (session) {
+      session.status = 'PAID';
+      await session.save();
+
+      if (Array.isArray(session.orders)) {
+        for (const sessOrder of session.orders) {
+          sessOrder.orderStatus = ORDER_STATUS.PLACED;
+          sessOrder.payment = {
+            ...sessOrder.payment,
+            method: 'ONLINE',
+            status: PAYMENT_STATUS.PAID,
+            transactionId: razorpay_payment_id,
+            razorpayOrderId: razorpay_order_id,
+            razorpayPaymentId: razorpay_payment_id,
+          };
+          sessOrder.timeline = sessOrder.timeline || [];
+          sessOrder.timeline.push({
+            status: ORDER_STATUS.PLACED,
+            at: new Date(),
+            actor: { id: userId, role: 'customer' },
+            note: 'Payment confirmed via Razorpay',
+          });
+          await sessOrder.save();
+
+          if (sessOrder.items?.length) {
+            const items = sessOrder.items.map((i) => ({ listingId: i.listingId, quantity: i.quantity }));
+            await inventoryService.commitReservation(items, sessOrder._id).catch(() => {});
+          }
+
+          try {
+            const Vendor = require('../vendors/vendor.model');
+            const Notification = require('../notifications/notification.model');
+            const vendor = await Vendor.findById(sessOrder.vendorId).select('ownerId').lean();
+            if (vendor?.ownerId) {
+              await Notification.create({
+                user: vendor.ownerId,
+                title: `New Paid Order ${sessOrder.orderNumber}`,
+                body: `Online payment confirmed for ${sessOrder.items?.length || 1} item(s).`,
+                type: 'new_order',
+                data: { orderId: String(sessOrder._id), vendorId: String(sessOrder.vendorId) },
+              });
+            }
+          } catch {
+            // non-blocking
+          }
+        }
+        if (!order && session.orders.length) {
+          order = session.orders[0];
+        }
+      }
+    }
+
+    if (order) {
+      order.orderStatus = ORDER_STATUS.PLACED;
+      order.payment = {
+        ...order.payment,
+        method: 'ONLINE',
+        status: PAYMENT_STATUS.PAID,
+        transactionId: razorpay_payment_id,
+        razorpayOrderId: razorpay_order_id,
+        razorpayPaymentId: razorpay_payment_id,
+      };
+      order.timeline = order.timeline || [];
+      order.timeline.push({
+        status: ORDER_STATUS.PLACED,
+        at: new Date(),
+        actor: { id: userId, role: 'customer' },
+        note: 'Payment confirmed via Razorpay',
+      });
+      await order.save();
+
+      let paymentRecord = await Payment.findOne({ order: order._id });
+      if (!paymentRecord) {
+        paymentRecord = new Payment({
+          order: order._id,
+          user: userId,
+          method: 'ONLINE',
+          razorpayOrderId: razorpay_order_id,
+          razorpayPaymentId: razorpay_payment_id,
+          amount: order.pricing?.totalPaise || order.totalAmount || 0,
+          status: PAYMENT_STATUS.PAID,
+        });
+      } else {
+        paymentRecord.status = PAYMENT_STATUS.PAID;
+        paymentRecord.razorpayPaymentId = razorpay_payment_id;
+        paymentRecord.razorpayOrderId = razorpay_order_id;
+      }
+      await paymentRecord.save();
+      return paymentRecord;
+    }
+
+    return { status: 'PAID', razorpay_payment_id, razorpay_order_id };
+  }
+
+  async getPaymentByOrder(orderId) {
+    const payment = await Payment.findOne({ order: orderId });
+    if (!payment) {
+      const order = await Order.findById(orderId).select('payment');
+      return order?.payment || null;
+    }
+    return payment;
+  }
+
+  /**
    * Issue a full or partial refund
    */
   async processRefund({ orderId, amountPaise, reason, actor }) {

@@ -15,34 +15,42 @@ import {
   Info,
   ChevronDown,
 } from 'lucide-react'
-import { catalogApi, restaurantsApi } from '@/api'
+import { catalogApi, restaurantsApi, feedApi } from '@/api'
 import { ProductCard } from '@/components/commerce/ProductCard'
 import { useCartStore } from '@/stores/cart.store'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
 import { resolveImage } from '@/utils/media'
 
-const ECOM_VALUE_PROPS = [
+const ICON_MAP = {
+  Truck,
+  ShieldCheck,
+  RotateCcw,
+  Sparkles,
+  Store,
+}
+
+const DEFAULT_VALUE_PROPS = [
   {
-    icon: Truck,
+    icon: 'Truck',
     title: 'Free Express Shipping',
     desc: 'Across India on orders over ₹499',
     color: 'text-[#990024]',
   },
   {
-    icon: ShieldCheck,
+    icon: 'ShieldCheck',
     title: '100% Genuine Guarantee',
     desc: 'Verified brand sellers with warranty',
     color: 'text-emerald-600',
   },
   {
-    icon: RotateCcw,
+    icon: 'RotateCcw',
     title: '7-Day Easy Returns',
     desc: 'Instant doorstep pickup & refund',
     color: 'text-amber-500',
   },
   {
-    icon: Sparkles,
+    icon: 'Sparkles',
     title: 'Curated Artisan Goods',
     desc: 'Bespoke independent collections',
     color: 'text-rose-600',
@@ -103,6 +111,7 @@ export function HomePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [heroConfigs, setHeroConfigs] = useState([])
+  const [valueProps, setValueProps] = useState(DEFAULT_VALUE_PROPS)
 
   // Active slide index & interactive option
   const [activeIdx, setActiveIdx] = useState(0)
@@ -120,11 +129,12 @@ export function HomePage() {
       setLoading(true)
       setError(null)
       try {
-        const [categoryList, productRes, nearbyRes, heroConfigRes] = await Promise.allSettled([
+        const [categoryList, productRes, nearbyRes, heroConfigRes, siteConfigRes] = await Promise.allSettled([
           catalogApi.categories(),
           catalogApi.products({ limit: 24, sort: 'newest' }),
           restaurantsApi.nearby({ lat: 28.6139, lng: 77.209, radius: 25, limit: 6 }),
-          catalogApi.getPublicHeroConfigs(), // Fetch hero configs from API
+          catalogApi.getPublicHeroConfigs(),
+          feedApi.config(),
         ])
 
         if (!active) return
@@ -138,16 +148,42 @@ export function HomePage() {
         if (nearbyRes.status === 'fulfilled') {
           setShops(nearbyRes.value?.restaurants || [])
         }
+        if (siteConfigRes.status === 'fulfilled' && siteConfigRes.value?.valueProps?.length) {
+          setValueProps(siteConfigRes.value.valueProps.filter((p) => p.enabled !== false))
+        }
         if (heroConfigRes.status === 'fulfilled') {
           const resVal = heroConfigRes.value
           const fetchedConfigs = Array.isArray(resVal)
             ? resVal
             : (resVal?.configs || resVal?.data?.configs || [])
-          // Sort by sortOrder
           const sortedConfigs = [...fetchedConfigs].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
           setHeroConfigs(sortedConfigs.length > 0 ? sortedConfigs : DEFAULT_HERO_CONFIGS)
         } else {
           setHeroConfigs(DEFAULT_HERO_CONFIGS)
+        }
+
+        // Attempt live user geolocation for nearby stores if permitted
+        if (typeof navigator !== 'undefined' && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              if (!active) return
+              try {
+                const liveNearby = await restaurantsApi.nearby({
+                  lat: pos.coords.latitude,
+                  lng: pos.coords.longitude,
+                  radius: 25,
+                  limit: 6,
+                })
+                if (liveNearby?.restaurants?.length) {
+                  setShops(liveNearby.restaurants)
+                }
+              } catch {
+                // Keep default nearby fallback
+              }
+            },
+            () => {},
+            { timeout: 5000 }
+          )
         }
       } catch (err) {
         if (active) setError(err.message || 'Failed to load marketplace catalog')
@@ -470,11 +506,11 @@ export function HomePage() {
               .overflow-x-auto::-webkit-scrollbar { display: none; }
               .overflow-x-auto { scrollbar-width: none; }
             `}</style>
-            {ECOM_VALUE_PROPS.map((prop) => {
-              const Icon = prop.icon
+            {valueProps.map((prop) => {
+              const Icon = typeof prop.icon === 'string' ? (ICON_MAP[prop.icon] || Sparkles) : (prop.icon || Sparkles)
               return (
                 <div
-                  key={prop.title}
+                  key={prop.title || prop._id}
                   className="flex flex-shrink-0 w-[72%] sm:w-auto items-start gap-4 group snap-center"
                 >
                   <div className="size-10 rounded-xl bg-black/[0.03] group-hover:bg-[#990024]/10 transition-colors flex items-center justify-center shrink-0">

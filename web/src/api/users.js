@@ -1,4 +1,4 @@
-import { api, unwrap } from './client'
+import { api, unwrap, getAccessToken } from './client'
 
 export const usersApi = {
   async me() {
@@ -12,6 +12,7 @@ export const usersApi = {
   },
 
   async addresses() {
+    if (!getAccessToken()) return []
     const { data } = unwrap(await api.get('/users/me/addresses'))
     return data?.addresses || []
   },

@@ -22,7 +22,22 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['order_status', 'payment', 'promotion', 'system', 'delivery', 'announcement', 'alert', 'offer'],
+      enum: [
+        'order_status',
+        'payment',
+        'promotion',
+        'system',
+        'delivery',
+        'announcement',
+        'alert',
+        'offer',
+        'seller_approved',
+        'seller_rejected',
+        'new_order',
+        'low_stock',
+        'return_request',
+        'payout',
+      ],
       default: 'system',
     },
     data: {

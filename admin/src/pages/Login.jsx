@@ -1,29 +1,22 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { isFirebaseAuthConfigured } from '../lib/firebase';
 
 export const Login = () => {
-  const [email, setEmail] = useState('admin@ftafat.com');
-  const [password, setPassword] = useState('Password@123');
-  const { login, loading } = useAuth();
+  const { loginWithGoogle, loading } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleGoogleLogin = async () => {
     setError('');
-    const res = await login(email, password);
+    const res = await loginWithGoogle();
     if (res?.success) {
       navigate('/');
     } else {
-      setError('Invalid admin credentials. Please verify your email/phone and password.');
+      setError(res?.message || 'Google sign-in failed.');
     }
-  };
-
-  const handleDemoLogin = async () => {
-    await login('admin@ftafat.com', 'Password@123');
-    navigate('/');
   };
 
   return (
@@ -48,59 +41,27 @@ export const Login = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-300 mb-1.5">Admin Email</label>
-            <div className="relative">
-              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@ftafat.com"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition"
-              />
-            </div>
+        {!isFirebaseAuthConfigured && (
+          <div className="p-3 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs text-center">
+            Firebase is not configured. Set the VITE_FIREBASE_* variables in admin/.env.
           </div>
-
-          <div>
-            <label className="block font-semibold text-slate-300 mb-1.5">Password</label>
-            <div className="relative">
-              <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition"
-              />
-            </div>
-          </div>
-
+        )}
+        <div className="space-y-4 text-xs">
           <button
-            type="submit"
-            disabled={loading}
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading || !isFirebaseAuthConfigured}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 text-white font-bold shadow-lg shadow-indigo-500/20 transition flex items-center justify-center gap-2 mt-2"
           >
-            <span>{loading ? 'Authenticating...' : 'Sign In as Admin'}</span>
+            <span>{loading ? 'Signing in…' : 'Continue with Google'}</span>
             <ArrowRight size={16} />
           </button>
-        </form>
+        </div>
 
         <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">
-          <button
-            onClick={handleDemoLogin}
-            type="button"
-            className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center justify-center gap-2"
-          >
-            <Sparkles size={14} className="text-indigo-400" />
-            <span>Instant Demo Access (1-Click)</span>
-          </button>
           <p className="text-[11px] text-slate-500 mt-3 flex items-center justify-center gap-1">
             <ShieldCheck size={13} className="text-emerald-400" />
-            Protected by RBAC &amp; JWT Session Security
+            Only pre-approved Admin accounts can access this panel.
           </p>
         </div>
       </div>

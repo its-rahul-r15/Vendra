@@ -6,6 +6,11 @@ export const feedApi = {
     return data
   },
 
+  async config() {
+    const { data } = unwrap(await api.get('/feed/config'))
+    return data
+  },
+
   async home({ lat, lng, isVeg } = {}) {
     const { data } = unwrap(
       await api.get('/feed/home', {

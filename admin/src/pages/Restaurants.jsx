@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Store,
   Plus,
@@ -18,6 +18,11 @@ import {
   RefreshCw,
   Leaf,
   DollarSign,
+  FileCheck2,
+  Building2,
+  Calendar,
+  AlertCircle,
+  FileText,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
@@ -26,6 +31,7 @@ import { Pagination } from '../components/common/Pagination';
 
 export const Restaurants = () => {
   const { sellers, toggleSellerStatus, showToast, refetchAll } = useApp();
+  const [activeTab, setActiveTab] = useState('STORES'); // 'STORES' | 'APPLICATIONS'
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -36,6 +42,93 @@ export const Restaurants = () => {
     phone: '',
     commissionRate: 10,
   });
+
+  // Seller Applications State
+  const [applications, setApplications] = useState([]);
+  const [loadingApps, setLoadingApps] = useState(false);
+  const [applicationsError, setApplicationsError] = useState('');
+  const [appStatusFilter, setAppStatusFilter] = useState('ALL');
+  const [appSearch, setAppSearch] = useState('');
+  const [rejectModal, setRejectModal] = useState({ open: false, app: null, reason: '' });
+  const [actionInProgress, setActionInProgress] = useState(false);
+
+  const loadApplications = useCallback(async () => {
+    setLoadingApps(true);
+    try {
+      const data = await api.getSellerApplications({ status: 'all' });
+      const list = data?.vendors || data?.applications || data?.items || data;
+      if (!Array.isArray(list)) {
+        throw new Error('Unexpected seller applications response');
+      }
+      setApplications(
+        list.map((vendor) => {
+          const application = vendor.sellerApplication || {};
+          const approval = vendor.approval || {};
+          const owner = vendor.ownerId && typeof vendor.ownerId === 'object' ? vendor.ownerId : {};
+
+          return {
+            ...vendor,
+            status: approval.status || vendor.status || 'pending',
+            businessName: application.businessName || vendor.name,
+            businessType: application.businessType || vendor.type,
+            ownerName: application.ownerName || owner.name,
+            phone: application.businessPhone || vendor.contact?.phone || owner.phone,
+            gstNumber: application.gstNumber || vendor.kyc?.gstNumber,
+            address: application.businessAddress || vendor.address,
+            rejectionReason: approval.adminNote,
+          };
+        }),
+      );
+      setApplicationsError('');
+    } catch (err) {
+      setApplications([]);
+      setApplicationsError(
+        err.response?.data?.message || err.message || 'Could not load seller applications',
+      );
+    } finally {
+      setLoadingApps(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadApplications();
+  }, [loadApplications]);
+
+  const pendingAppsCount = useMemo(() => {
+    return applications.filter((a) => (a.status || 'PENDING').toUpperCase() === 'PENDING').length;
+  }, [applications]);
+
+  const handleApproveApp = async (app) => {
+    const name = app.businessName || app.name || 'this seller';
+    if (!window.confirm(`Approve seller "${name}"? This will officially activate their vendor store.`)) return;
+    setActionInProgress(true);
+    try {
+      await api.approveSellerApplication(app._id);
+      showToast(`Seller "${name}" approved and onboarded!`, 'success');
+      loadApplications();
+      refetchAll();
+    } catch (err) {
+      showToast(err.response?.data?.message || err.message || 'Failed to approve seller', 'error');
+    } finally {
+      setActionInProgress(false);
+    }
+  };
+
+  const handleConfirmReject = async (e) => {
+    e.preventDefault();
+    if (!rejectModal.app) return;
+    setActionInProgress(true);
+    try {
+      await api.rejectSellerApplication(rejectModal.app._id, rejectModal.reason);
+      showToast(`Application for "${rejectModal.app.businessName || rejectModal.app.name}" rejected.`, 'info');
+      setRejectModal({ open: false, app: null, reason: '' });
+      loadApplications();
+    } catch (err) {
+      showToast(err.response?.data?.message || err.message || 'Failed to reject application', 'error');
+    } finally {
+      setActionInProgress(false);
+    }
+  };
 
   // Menu Modal State
   const [selectedRestForMenu, setSelectedRestForMenu] = useState(null);
@@ -211,6 +304,21 @@ export const Restaurants = () => {
     return matchCat && matchSearch;
   });
 
+  const filteredApps = useMemo(() => {
+    const q = appSearch.toLowerCase().trim();
+    return applications.filter((app) => {
+      const status = (app.status || 'PENDING').toUpperCase();
+      const matchStatus = appStatusFilter === 'ALL' || status === appStatusFilter;
+      const matchQuery =
+        !q ||
+        (app.businessName || app.name || '').toLowerCase().includes(q) ||
+        (app.ownerName || app.applicantName || app.user?.name || '').toLowerCase().includes(q) ||
+        (app.phone || app.contactPhone || '').includes(q) ||
+        (app.gstNumber || '').toLowerCase().includes(q);
+      return matchStatus && matchQuery;
+    });
+  }, [applications, appStatusFilter, appSearch]);
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -220,18 +328,68 @@ export const Restaurants = () => {
             Sellers & Vendors
           </h2>
           <p className="text-xs text-slate-400">
-            Manage seller onboarding, verification, and active/inactive status
+            Manage active storefronts, incoming seller onboarding applications, and store menus
           </p>
         </div>
 
+        <div className="flex items-center gap-2">
+          {activeTab === 'APPLICATIONS' && (
+            <button
+              onClick={loadApplications}
+              disabled={loadingApps}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              title="Refresh applications"
+            >
+              <RefreshCw size={14} className={loadingApps ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/20 flex items-center gap-1.5 transition self-start sm:self-auto cursor-pointer"
+          >
+            <Plus size={16} />
+            <span>Add New Seller</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Sub-Tabs Switcher */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
         <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/20 flex items-center gap-1.5 transition self-start sm:self-auto cursor-pointer"
+          onClick={() => setActiveTab('STORES')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === 'STORES'
+              ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
+              : 'text-slate-400 hover:text-white hover:bg-slate-900'
+          }`}
         >
-          <Plus size={16} />
-          <span>Add New Seller</span>
+          <Store size={15} />
+          <span>Active Stores ({sellers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('APPLICATIONS')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer relative ${
+            activeTab === 'APPLICATIONS'
+              ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
+              : 'text-slate-400 hover:text-white hover:bg-slate-900'
+          }`}
+        >
+          <FileCheck2 size={15} />
+          <span>Seller Applications</span>
+          {pendingAppsCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+              {pendingAppsCount} New
+            </span>
+          )}
         </button>
       </div>
+
+      {/* ── VIEW 1: ACTIVE STORES & SELLERS ── */}
+      {activeTab === 'STORES' && (
+        <div className="space-y-6">
 
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -390,6 +548,181 @@ export const Restaurants = () => {
         onPageSizeChange={setPageSize}
         pageSizeOptions={[6, 9, 18, 30]}
       />
+        </div>
+      )}
+
+      {/* ── VIEW 2: SELLER ONBOARDING APPLICATIONS ── */}
+      {activeTab === 'APPLICATIONS' && (
+        <div className="space-y-6">
+          {/* Applications Search & Status Filters */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              {['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setAppStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    appStatusFilter === st
+                      ? 'bg-indigo-500 text-white font-bold'
+                      : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  {st === 'ALL' ? 'All Applications' : st}
+                  {st === 'PENDING' && pendingAppsCount > 0 && (
+                    <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-bold">
+                      {pendingAppsCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by business, applicant, GST..."
+                value={appSearch}
+                onChange={(e) => setAppSearch(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          {/* Applications Table */}
+          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/80">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="px-5 py-4">Business Details</th>
+                  <th className="px-5 py-4">Category / Vertical</th>
+                  <th className="px-5 py-4">Tax / GST Details</th>
+                  <th className="px-5 py-4">Contact</th>
+                  <th className="px-5 py-4">Status</th>
+                  <th className="px-5 py-4 text-right">Review Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-xs">
+                {loadingApps ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
+                      <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-indigo-400" />
+                      Loading seller applications…
+                    </td>
+                  </tr>
+                ) : applicationsError ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center text-rose-400">
+                      <AlertCircle size={20} className="mx-auto mb-2" />
+                      {applicationsError}
+                    </td>
+                  </tr>
+                ) : filteredApps.length ? (
+                  filteredApps.map((app) => {
+                    const status = (app.status || 'PENDING').toUpperCase();
+                    const isPending = status === 'PENDING';
+                    const isApproved = status === 'APPROVED';
+
+                    return (
+                      <tr key={app._id} className="hover:bg-slate-800/40 transition">
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="size-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
+                              <Building2 size={18} />
+                            </div>
+                            <div>
+                              <p className="font-bold text-white text-sm">{app.businessName || app.name || 'Vendor Shop'}</p>
+                              <p className="text-slate-400 text-[11px] mt-0.5 flex items-center gap-1">
+                                <MapPin size={11} /> {app.address?.city || app.address?.line1 || 'City not provided'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="rounded-md bg-slate-800 px-2.5 py-1 font-semibold text-slate-300 capitalize">
+                            {app.category || app.vertical || 'Commerce'}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-slate-300 font-mono">
+                          {app.gstNumber || app.taxId ? (
+                            <span className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                              {app.gstNumber || app.taxId}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 italic">Not provided</span>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4 text-slate-300">
+                          <p className="font-semibold text-white">{app.applicantName || app.ownerName || app.user?.name || 'Applicant'}</p>
+                          <p className="text-slate-500 text-[11px] flex items-center gap-1 mt-0.5">
+                            <Phone size={10} /> {app.phone || app.contactPhone || app.user?.phone || 'N/A'}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                              isApproved
+                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                : status === 'REJECTED'
+                                ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                : 'bg-amber-500/15 text-amber-300 border border-amber-500/30 animate-pulse'
+                            }`}
+                          >
+                            {status}
+                          </span>
+                          {app.rejectionReason && (
+                            <p className="text-[10px] text-rose-400 mt-1 max-w-xs truncate" title={app.rejectionReason}>
+                              Reason: {app.rejectionReason}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          {isPending ? (
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleApproveApp(app)}
+                                disabled={actionInProgress}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-bold text-xs border border-emerald-500/40 flex items-center gap-1 transition cursor-pointer"
+                              >
+                                <CheckCircle size={13} />
+                                <span>Approve</span>
+                              </button>
+
+                              <button
+                                onClick={() => setRejectModal({ open: true, app, reason: '' })}
+                                disabled={actionInProgress}
+                                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs border border-rose-500/40 flex items-center gap-1 transition cursor-pointer"
+                              >
+                                <X size={13} />
+                                <span>Reject</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-500 text-xs italic">
+                              {isApproved ? 'Active in System' : 'Rejected'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center text-slate-500">
+                      No seller applications found in this filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Menu Management Modal */}
       {selectedRestForMenu && (
@@ -746,6 +1079,60 @@ export const Restaurants = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {/* Rejection Reason Modal */}
+      {rejectModal.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form onSubmit={handleConfirmReject} className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-white text-base flex items-center gap-2">
+                <AlertCircle className="text-rose-400" size={18} />
+                <span>Reject Application</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRejectModal({ open: false, app: null, reason: '' })}
+                className="text-slate-400 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400">
+              Please provide a reason for rejecting the onboarding application of{' '}
+              <strong className="text-white">{rejectModal.app?.businessName || rejectModal.app?.name}</strong>.
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Rejection Reason *</label>
+              <textarea
+                required
+                rows={3}
+                placeholder="e.g. Incomplete GST documentation, prohibited merchandise, invalid address"
+                value={rejectModal.reason}
+                onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRejectModal({ open: false, app: null, reason: '' })}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={actionInProgress}
+                className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold shadow-lg shadow-rose-500/20 disabled:opacity-50 cursor-pointer"
+              >
+                {actionInProgress ? 'Rejecting…' : 'Confirm Rejection'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

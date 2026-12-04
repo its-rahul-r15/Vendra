@@ -26,6 +26,11 @@ export const ordersApi = {
     return data?.order
   },
 
+  async requestReturn(id, payload) {
+    const { data } = unwrap(await api.post(`/orders/${id}/return-request`, payload))
+    return data?.order
+  },
+
   // Vendor endpoints
   async getRestaurantOrders(restaurantId, params = {}) {
     const { data, meta } = unwrap(await api.get(`/orders/restaurant/${restaurantId}`, { params }))

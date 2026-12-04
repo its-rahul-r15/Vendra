@@ -1,443 +1,145 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Store, ShieldCheck, ArrowRight, Lock, Phone, User, Mail } from 'lucide-react'
+import { ArrowRight, ShieldCheck, Store } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
 import { useCartStore } from '@/stores/cart.store'
 import { useUiStore } from '@/stores/ui.store'
-import { Input } from '@/components/ui/Input'
-import { Button } from '@/components/ui/Button'
-import {
-  validatePhone,
-  validateEmail,
-  validatePassword,
-  validateRequired,
-  normalizePhone,
-} from '@/utils/validators'
+import { isFirebaseAuthConfigured } from '@/lib/firebase'
+import { Spinner } from '@/components/ui/Spinner'
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  )
+}
 
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const login = useAuthStore((s) => s.login)
-  const register = useAuthStore((s) => s.register)
-  const sendOtp = useAuthStore((s) => s.sendOtp)
-  const verifyOtp = useAuthStore((s) => s.verifyOtp)
+  const user = useAuthStore((s) => s.user)
+  const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle)
   const refreshCart = useCartStore((s) => s.refresh)
   const toast = useUiStore((s) => s.toast)
 
-  const [tab, setTab] = useState('login') // 'login' | 'otp' | 'register'
   const [submitting, setSubmitting] = useState(false)
-  const [errors, setErrors] = useState({})
-
-  // Form Fields
-  const [identifier, setIdentifier] = useState('') // phone or email
-  const [password, setPassword] = useState('')
-  const [otpPhone, setOtpPhone] = useState('')
-  const [otpCode, setOtpCode] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [devOtp, setDevOtp] = useState(null)
-
-  // Registration Fields
-  const [regName, setRegName] = useState('')
-  const [regPhone, setRegPhone] = useState('')
-  const [regEmail, setRegEmail] = useState('')
-  const [regPassword, setRegPassword] = useState('')
+  const [error, setError] = useState('')
 
   const redirectTo = location.state?.from || '/'
 
-  // 1. Password Login
-  async function handlePasswordLogin(e) {
-    e.preventDefault()
-    setErrors({})
-
-    const newErrors = {}
-    if (!identifier.trim()) {
-      newErrors.identifier = 'Phone number or email is required'
+  useEffect(() => {
+    if (user) {
+      navigate(redirectTo, { replace: true })
     }
-    if (!password) {
-      newErrors.password = 'Password is required'
-    }
+  }, [user, navigate, redirectTo])
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors)
-      return
-    }
-
+  async function handleGoogleLogin() {
+    setError('')
     setSubmitting(true)
     try {
-      const isPhone = /^\+?[0-9]{10,14}$/.test(identifier.replace(/[\s-]/g, ''))
-      const payload = isPhone
-        ? { phone: normalizePhone(identifier), password }
-        : { email: identifier.trim(), password }
-
-      await login(payload)
+      const data = await loginWithGoogle()
       try {
         await refreshCart()
       } catch {
         /* empty cart is fine */
       }
-      toast('Welcome back to Vendra', 'success')
+      toast(data?.isNewUser ? 'Welcome to Vendra!' : 'Welcome back to Vendra', 'success')
       navigate(redirectTo, { replace: true })
     } catch (err) {
-      setErrors({ form: err.message || 'Login failed' })
-      toast(err.message, 'error')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // 2. OTP Flow: Send OTP
-  async function handleSendOtp(e) {
-    e.preventDefault()
-    setErrors({})
-
-    const phoneErr = validatePhone(otpPhone)
-    if (phoneErr) {
-      setErrors({ otpPhone: phoneErr })
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      const cleanPhone = normalizePhone(otpPhone)
-      const data = await sendOtp(cleanPhone)
-      setOtpSent(true)
-      if (data?.otp) {
-        setDevOtp(data.otp)
-      }
-      toast('Verification code sent to your mobile', 'success')
-    } catch (err) {
-      setErrors({ form: err.message || 'Failed to send OTP' })
-      toast(err.message, 'error')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // 2. OTP Flow: Verify OTP
-  async function handleVerifyOtp(e) {
-    e.preventDefault()
-    setErrors({})
-
-    if (!/^\d{4,6}$/.test(otpCode.trim())) {
-      setErrors({ otpCode: 'Please enter the 4 to 6 digit code' })
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      const cleanPhone = normalizePhone(otpPhone)
-      await verifyOtp(cleanPhone, otpCode.trim())
-      try {
-        await refreshCart()
-      } catch {
-        /* empty cart */
-      }
-      toast('Signed in successfully', 'success')
-      navigate(redirectTo, { replace: true })
-    } catch (err) {
-      setErrors({ form: err.message || 'Invalid or expired OTP' })
-      toast(err.message, 'error')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // 3. Customer Registration
-  async function handleRegister(e) {
-    e.preventDefault()
-    setErrors({})
-
-    const newErrors = {}
-    const nameErr = validateRequired(regName, 'Name')
-    if (nameErr) newErrors.regName = nameErr
-
-    const phoneErr = validatePhone(regPhone)
-    if (phoneErr) newErrors.regPhone = phoneErr
-
-    const emailErr = validateEmail(regEmail, false)
-    if (emailErr) newErrors.regEmail = emailErr
-
-    const passErr = validatePassword(regPassword, true)
-    if (passErr) newErrors.regPassword = passErr
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors)
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      const cleanPhone = normalizePhone(regPhone)
-      await register({
-        name: regName.trim(),
-        phone: cleanPhone,
-        email: regEmail.trim() || undefined,
-        password: regPassword,
-        role: 'customer',
-      })
-
-      // Immediately log in with the new credentials
-      await login({ phone: cleanPhone, password: regPassword })
-      toast('Account created! Welcome to Vendra', 'success')
-      navigate(redirectTo, { replace: true })
-    } catch (err) {
-      setErrors({ form: err.message || 'Registration failed' })
-      toast(err.message, 'error')
+      const msg = err?.message || 'Could not complete Google sign-in'
+      setError(msg)
+      toast(msg, 'error')
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="container-app max-w-xl py-14 animate-rise">
-      {/* Brand & Heading */}
-      <div className="text-center">
-        <span className="font-sans text-3xl font-black tracking-tight text-[#dc2626]">
-          Vendra
-        </span>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#dc2626] sm:text-3xl">
-          {tab === 'login'
-            ? 'Sign in to your account'
-            : tab === 'otp'
-            ? 'Sign in with Mobile OTP'
-            : 'Create your customer account'}
-        </h1>
-        <p className="mt-2 text-base text-[#575550]">
-          Shop electronics, fashion, gourmet, and local stores in one place.
-        </p>
-      </div>
-
-      {/* Tabs */}
-      <div className="mt-8 rounded-3xl border border-slate-100 bg-white p-6 sm:p-8 shadow-sm">
-        <div className="grid grid-cols-3 rounded-xl border border-slate-100 bg-slate-50 p-1 text-center mb-6">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('login')
-              setErrors({})
-            }}
-            className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition ${
-              tab === 'login'
-                ? 'bg-white text-[#dc2626] shadow-sm'
-                : 'text-[#737069] hover:text-[#dc2626]'
-            }`}
-          >
-            Password
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('otp')
-              setErrors({})
-            }}
-            className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition ${
-              tab === 'otp'
-                ? 'bg-white text-[#dc2626] shadow-sm'
-                : 'text-[#737069] hover:text-[#dc2626]'
-            }`}
-          >
-            Mobile OTP
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('register')
-              setErrors({})
-            }}
-            className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition ${
-              tab === 'register'
-                ? 'bg-white text-[#dc2626] shadow-sm'
-                : 'text-[#737069] hover:text-[#dc2626]'
-            }`}
-          >
-            Register
-          </button>
+    <div className="min-h-[82vh] bg-[#fcfbfa] py-14 sm:py-20 animate-rise flex items-center">
+      <div className="container-app max-w-md w-full">
+        <div className="text-center space-y-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-[#990024] bg-[#fdf2f4] px-3 py-1 rounded-full inline-block">
+            Secure Sign In
+          </span>
+          <h1 className="text-3xl font-black tracking-tight text-[#120b0d]">
+            Welcome to vendra
+          </h1>
+          <p className="text-sm text-[#6e686a]">
+            Sign in with your Google account to shop, track orders, or manage your store.
+          </p>
         </div>
 
-        {/* Global Error Banner */}
-        {errors.form ? (
-          <div className="mb-5 rounded-xl border border-[#ffcdd2] bg-[#fdeeed] p-3.5 text-sm font-medium text-[#b82828]">
-            {errors.form}
-          </div>
-        ) : null}
+        <div className="mt-8 rounded-3xl bg-white p-7 sm:p-9 shadow-[0_12px_40px_-15px_rgba(18,11,13,0.08)] space-y-6">
+          {error ? (
+            <div className="rounded-2xl bg-rose-50 p-4 text-xs font-semibold text-rose-700 leading-relaxed">
+              {error}
+            </div>
+          ) : null}
 
-        {/* Tab 1: Password Login */}
-        {tab === 'login' && (
-          <form onSubmit={handlePasswordLogin} className="space-y-4">
-            <Input
-              label="Phone number or Email"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="e.g. 9876543210 or you@mail.com"
-              error={errors.identifier}
-              required
-            />
+          {!isFirebaseAuthConfigured ? (
+            <div className="rounded-2xl bg-amber-50 p-4 text-xs font-medium text-amber-800 leading-relaxed">
+              Firebase Google Sign-In is not configured yet. Set `VITE_FIREBASE_*` variables in `web/.env`.
+            </div>
+          ) : null}
 
-            <Input
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your account password"
-              error={errors.password}
-              required
-            />
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full h-12 text-base font-semibold mt-2"
-              disabled={submitting}
-            >
-              {submitting ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
-        )}
-
-        {/* Tab 2: OTP Login */}
-        {tab === 'otp' && (
-          <div>
-            {!otpSent ? (
-              <form onSubmit={handleSendOtp} className="space-y-4">
-                <Input
-                  label="Registered Mobile Number"
-                  type="tel"
-                  value={otpPhone}
-                  onChange={(e) => setOtpPhone(e.target.value)}
-                  placeholder="10-digit mobile number"
-                  error={errors.otpPhone}
-                  required
-                />
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  className="w-full h-12 text-base font-semibold mt-2"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Sending code…' : 'Send Verification Code'}
-                </Button>
-              </form>
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={submitting || !isFirebaseAuthConfigured}
+            className="w-full h-13 rounded-2xl bg-[#120b0d] hover:bg-[#990024] text-white font-bold text-sm flex items-center justify-center gap-3 transition-all shadow-sm active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+          >
+            {submitting ? (
+              <>
+                <Spinner className="size-4 text-white" />
+                <span>Signing in with Google…</span>
+              </>
             ) : (
-              <form onSubmit={handleVerifyOtp} className="space-y-4">
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-[#575550]">
-                  Verification code sent to <strong>+91 {otpPhone}</strong>.{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpSent(false)
-                      setDevOtp(null)
-                    }}
-                    className="font-bold underline ml-1"
-                  >
-                    Change number
-                  </button>
-                </div>
-
-                {devOtp ? (
-                  <div className="rounded-xl border border-[#c8e6c9] bg-[#edf7ed] p-3 text-xs text-[#1e7041]">
-                    Dev OTP Helper: <strong>{devOtp}</strong>
-                  </div>
-                ) : null}
-
-                <Input
-                  label="Enter Verification Code"
-                  type="text"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder="e.g. 123456"
-                  error={errors.otpCode}
-                  required
-                />
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  className="w-full h-12 text-base font-semibold mt-2"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Verifying…' : 'Verify & Sign In'}
-                </Button>
-              </form>
+              <>
+                <span className="size-8 rounded-xl bg-white flex items-center justify-center">
+                  <GoogleIcon />
+                </span>
+                <span>Continue with Google</span>
+              </>
             )}
+          </button>
+
+          <div className="flex items-start gap-3 rounded-2xl bg-[#f7f6f3] p-4 text-xs text-[#5c5658] leading-relaxed">
+            <ShieldCheck className="size-4 text-[#990024] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#120b0d]">Existing password or phone user?</p>
+              <p className="mt-0.5">
+                Password and OTP login have been retired. Sign in using the Google account linked to your email to keep all your orders and addresses.
+              </p>
+            </div>
           </div>
-        )}
 
-        {/* Tab 3: Customer Registration */}
-        {tab === 'register' && (
-          <form onSubmit={handleRegister} className="space-y-4">
-            <Input
-              label="Full Name"
-              value={regName}
-              onChange={(e) => setRegName(e.target.value)}
-              placeholder="e.g. Ananya Patel"
-              error={errors.regName}
-              required
-            />
-
-            <Input
-              label="Mobile Number"
-              type="tel"
-              value={regPhone}
-              onChange={(e) => setRegPhone(e.target.value)}
-              placeholder="10-digit mobile number"
-              error={errors.regPhone}
-              required
-            />
-
-            <Input
-              label="Email Address (Optional)"
-              type="email"
-              value={regEmail}
-              onChange={(e) => setRegEmail(e.target.value)}
-              placeholder="ananya@example.com"
-              error={errors.regEmail}
-            />
-
-            <Input
-              label="Choose Password"
-              type="password"
-              value={regPassword}
-              onChange={(e) => setRegPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              error={errors.regPassword}
-              required
-            />
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full h-12 text-base font-semibold mt-2"
-              disabled={submitting}
-            >
-              {submitting ? 'Creating account…' : 'Create Customer Account'}
-            </Button>
-          </form>
-        )}
-
-        {/* Seller Callout Box */}
-        <div className="mt-8 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-center">
-          <p className="text-sm font-semibold text-[#dc2626]">Want to sell on Vendra?</p>
-          <p className="mt-1 text-xs text-[#737069]">
-            Register as a vendor to list your catalog, manage inventory, and receive customer orders.
-          </p>
-          <div className="mt-3 flex justify-center gap-3">
+          <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between text-xs">
+            <span className="text-[#6e686a] flex items-center gap-1.5 font-medium">
+              <Store className="size-3.5 text-[#990024]" />
+              Want to sell on Vendra?
+            </span>
             <Link
               to="/vendor/register"
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#dc2626] underline underline-offset-4"
+              className="inline-flex items-center gap-1 font-bold text-[#990024] hover:underline underline-offset-4"
             >
-              <span>Register as a Vendor</span>
+              <span>Become a Seller</span>
               <ArrowRight className="size-3" />
-            </Link>
-            <span className="text-xs text-[#99958d]">·</span>
-            <Link
-              to="/vendor/login"
-              className="text-xs font-bold text-[#737069] hover:underline"
-            >
-              Vendor Sign In
             </Link>
           </div>
         </div>

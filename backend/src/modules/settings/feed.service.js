@@ -39,16 +39,23 @@ function cleanText(str) {
 }
 
 function cleanConfig(config) {
-  if (!config || !config.sections) return config;
+  if (!config) return config;
   const sections = {};
-  for (const [k, s] of Object.entries(config.sections)) {
-    sections[k] = {
-      ...s,
-      title: cleanText(s.title),
-      subtitle: cleanText(s.subtitle),
-    };
+  if (config.sections) {
+    for (const [k, s] of Object.entries(config.sections)) {
+      sections[k] = {
+        ...s,
+        title: cleanText(s.title),
+        subtitle: cleanText(s.subtitle),
+      };
+    }
   }
-  return { ...config, sections };
+  return {
+    ...config,
+    sections: Object.keys(sections).length ? sections : config.sections,
+    valueProps: config.valueProps || [],
+    companyInfo: config.companyInfo || {},
+  };
 }
 
 async function getHomeConfig() {
@@ -60,15 +67,17 @@ async function getHomeConfig() {
   return cleanConfig(config);
 }
 
-async function updateHomeConfig(sectionsData, userId) {
+async function updateHomeConfig(data, userId) {
   let config = await HomeConfig.findOne({ key: 'default' });
   if (!config) {
     config = new HomeConfig({ key: 'default' });
   }
 
-  if (sectionsData) {
+  // Handle sections
+  const sectionsData = data?.sections || data;
+  if (sectionsData && typeof sectionsData === 'object') {
     for (const [key, val] of Object.entries(sectionsData)) {
-      if (config.sections[key]) {
+      if (config.sections && config.sections[key] && typeof val === 'object') {
         if (typeof val.enabled === 'boolean') config.sections[key].enabled = val.enabled;
         if (typeof val.title === 'string' && val.title.trim()) config.sections[key].title = cleanText(val.title.trim());
         if (typeof val.subtitle === 'string') config.sections[key].subtitle = cleanText(val.subtitle.trim());
@@ -76,6 +85,19 @@ async function updateHomeConfig(sectionsData, userId) {
         if (typeof val.sortOrder === 'number') config.sections[key].sortOrder = val.sortOrder;
       }
     }
+  }
+
+  // Handle valueProps
+  if (Array.isArray(data?.valueProps)) {
+    config.valueProps = data.valueProps;
+  }
+
+  // Handle companyInfo
+  if (data?.companyInfo && typeof data.companyInfo === 'object') {
+    config.companyInfo = {
+      ...config.companyInfo,
+      ...data.companyInfo,
+    };
   }
 
   if (userId) {

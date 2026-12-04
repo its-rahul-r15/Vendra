@@ -10,9 +10,9 @@ const outboxService = require('../outbox');
 const VALID_TRANSITIONS = Object.freeze({
   // Legacy / Lowercase Keys
   [ORDER_STATUS.PENDING]: [ORDER_STATUS.CONFIRMED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.CANCELLED, ORDER_STATUS.REJECTED],
-  [ORDER_STATUS.CONFIRMED]: [ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.READY, ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
-  [ORDER_STATUS.PREPARING]: [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.READY, ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
-  [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED, ORDER_STATUS.PICKED_UP, ORDER_STATUS.CANCELLED],
+  [ORDER_STATUS.CONFIRMED]: [ORDER_STATUS.PREPARING, ORDER_STATUS.PACKED, ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.READY, ORDER_STATUS.SHIPPED, ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
+  [ORDER_STATUS.PREPARING]: [ORDER_STATUS.PACKED, ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.SHIPPED, ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.READY, ORDER_STATUS.CANCELLED],
+  [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.SHIPPED, ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED, ORDER_STATUS.PICKED_UP, ORDER_STATUS.CANCELLED],
   [ORDER_STATUS.OUT_FOR_DELIVERY]: [ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED],
   [ORDER_STATUS.DELIVERED]: [ORDER_STATUS.REFUNDED],
   [ORDER_STATUS.CANCELLED]: [ORDER_STATUS.REFUNDED],
@@ -31,8 +31,10 @@ const VALID_TRANSITIONS = Object.freeze({
     ORDER_STATUS.ACCEPTED,
     ORDER_STATUS.CONFIRMED,
     ORDER_STATUS.PREPARING,
+    ORDER_STATUS.PACKED,
     ORDER_STATUS.READY_FOR_PICKUP,
     ORDER_STATUS.READY,
+    ORDER_STATUS.SHIPPED,
     ORDER_STATUS.OUT_FOR_DELIVERY,
     ORDER_STATUS.DELIVERED,
     ORDER_STATUS.REJECTED,
@@ -40,14 +42,31 @@ const VALID_TRANSITIONS = Object.freeze({
   ],
   [ORDER_STATUS.ACCEPTED]: [
     ORDER_STATUS.PREPARING,
+    ORDER_STATUS.PACKED,
     ORDER_STATUS.READY,
     ORDER_STATUS.READY_FOR_PICKUP,
+    ORDER_STATUS.SHIPPED,
     ORDER_STATUS.OUT_FOR_DELIVERY,
     ORDER_STATUS.DELIVERED,
     ORDER_STATUS.CANCELLED,
   ],
+  [ORDER_STATUS.PACKED]: [
+    ORDER_STATUS.READY,
+    ORDER_STATUS.READY_FOR_PICKUP,
+    ORDER_STATUS.SHIPPED,
+    ORDER_STATUS.OUT_FOR_DELIVERY,
+    ORDER_STATUS.DELIVERED,
+    ORDER_STATUS.CANCELLED,
+  ],
+  [ORDER_STATUS.SHIPPED]: [
+    ORDER_STATUS.OUT_FOR_DELIVERY,
+    ORDER_STATUS.DELIVERED,
+    ORDER_STATUS.FAILED_DELIVERY,
+    ORDER_STATUS.CANCELLED,
+  ],
   [ORDER_STATUS.READY]: [
     ORDER_STATUS.PICKED_UP,
+    ORDER_STATUS.SHIPPED,
     ORDER_STATUS.OUT_FOR_DELIVERY,
     ORDER_STATUS.DELIVERED,
     ORDER_STATUS.CANCELLED,
@@ -89,37 +108,37 @@ function validateActorPermission(fromStatus, toStatus, actor, reason) {
     const fromUpper = String(fromStatus).toUpperCase();
     const toUpper = String(toStatus).toUpperCase();
 
-    // From Pending / Placed: can Accept, Confirm, start Preparing, Reject, or Cancel
+    // From Pending / Placed: can Accept, Confirm, start Preparing, Pack, Reject, or Cancel
     if (['PENDING', 'PLACED', 'PAYMENT_PENDING'].includes(fromUpper)) {
-      if (['CONFIRMED', 'ACCEPTED', 'PREPARING', 'REJECTED', 'CANCELLED'].includes(toUpper)) {
+      if (['CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKED', 'REJECTED', 'CANCELLED'].includes(toUpper)) {
         return true;
       }
     }
 
-    // From Confirmed / Accepted: can move to Preparing, Ready, or Cancel
+    // From Confirmed / Accepted: can move to Preparing, Packed, Shipped, Ready, or Cancel
     if (['CONFIRMED', 'ACCEPTED'].includes(fromUpper)) {
-      if (['PREPARING', 'READY_FOR_PICKUP', 'READY', 'CANCELLED'].includes(toUpper)) {
+      if (['PREPARING', 'PACKED', 'READY_FOR_PICKUP', 'READY', 'SHIPPED', 'CANCELLED'].includes(toUpper)) {
         return true;
       }
     }
 
-    // From Preparing: can move to Ready, Out for Delivery, Delivered, or Cancel
-    if (fromUpper === 'PREPARING') {
-      if (['READY_FOR_PICKUP', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes(toUpper)) {
+    // From Preparing / Packed: can move to Packed, Ready, Shipped, Out for Delivery, Delivered, or Cancel
+    if (['PREPARING', 'PACKED'].includes(fromUpper)) {
+      if (['PACKED', 'READY_FOR_PICKUP', 'READY', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes(toUpper)) {
         return true;
       }
     }
 
-    // From Ready / Ready for pickup: can move to Out for Delivery, Delivered, Picked up, or Cancel
+    // From Ready / Ready for pickup: can move to Shipped, Out for Delivery, Delivered, Picked up, or Cancel
     if (['READY_FOR_PICKUP', 'READY'].includes(fromUpper)) {
-      if (['OUT_FOR_DELIVERY', 'DELIVERED', 'PICKED_UP', 'CANCELLED'].includes(toUpper)) {
+      if (['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'PICKED_UP', 'CANCELLED'].includes(toUpper)) {
         return true;
       }
     }
 
-    // From Out for Delivery: can mark Delivered or Cancel
-    if (['OUT_FOR_DELIVERY', 'PICKED_UP'].includes(fromUpper)) {
-      if (['DELIVERED', 'CANCELLED'].includes(toUpper)) {
+    // From Shipped / Out for Delivery: can mark Out for Delivery, Delivered or Cancel
+    if (['SHIPPED', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(fromUpper)) {
+      if (['OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes(toUpper)) {
         return true;
       }
     }

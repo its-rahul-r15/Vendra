@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { authApi, usersApi, vendorsApi, getAccessToken, clearTokens } from '@/api'
+import { signInWithGoogle, signOutFirebase } from '@/lib/firebase'
 
 export const useAuthStore = create((set, get) => ({
   user: null,
-  vendorStatus: null, // null | 'none' | 'pending' | 'approved' | 'active_seller'
+  vendorStatus: null, // null | 'none' | 'pending' | 'approved' | 'rejected' | 'suspended' | 'active_seller'
   bootstrapped: false,
   loading: false,
   error: null,
@@ -25,62 +26,13 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
-  async login(payload) {
+  async loginWithGoogle(googlePayload = null) {
     set({ loading: true, error: null })
     try {
-      const data = await authApi.login(payload)
+      const idToken = googlePayload?.idToken || (await signInWithGoogle())
+      const data = await authApi.loginWithGoogle({ idToken })
       set({ user: data.user, loading: false })
-      get().checkVendorStatus().catch(() => {})
-      return data
-    } catch (error) {
-      set({ loading: false, error: error.message })
-      throw error
-    }
-  },
-
-  async register(payload) {
-    set({ loading: true, error: null })
-    try {
-      const data = await authApi.register(payload)
-      set({ loading: false })
-      return data
-    } catch (error) {
-      set({ loading: false, error: error.message })
-      throw error
-    }
-  },
-
-  async sendOtp(phone) {
-    set({ loading: true, error: null })
-    try {
-      const data = await authApi.sendOtp(phone)
-      set({ loading: false })
-      return data
-    } catch (error) {
-      set({ loading: false, error: error.message })
-      throw error
-    }
-  },
-
-  async verifyOtp(phone, otp) {
-    set({ loading: true, error: null })
-    try {
-      const data = await authApi.verifyOtp(phone, otp)
-      set({ user: data.user, loading: false })
-      get().checkVendorStatus().catch(() => {})
-      return data
-    } catch (error) {
-      set({ loading: false, error: error.message })
-      throw error
-    }
-  },
-
-  async loginWithGoogle(googlePayload) {
-    set({ loading: true, error: null })
-    try {
-      const data = await authApi.loginWithGoogle(googlePayload)
-      set({ user: data.user, loading: false })
-      get().checkVendorStatus().catch(() => {})
+      await get().checkVendorStatus().catch(() => {})
       return data
     } catch (error) {
       set({ loading: false, error: error.message })
@@ -104,8 +56,9 @@ export const useAuthStore = create((set, get) => ({
       const app = await vendorsApi.myApplication()
       if (app) {
         const status = app.approval?.status || app.status || 'pending'
-        set({ vendorStatus: status })
-        return status
+        const sellerStatus = status === 'approved' ? 'active_seller' : status
+        set({ vendorStatus: sellerStatus })
+        return sellerStatus
       }
     } catch {
       // No application found
@@ -117,7 +70,10 @@ export const useAuthStore = create((set, get) => ({
 
   async logout() {
     try {
+      await signOutFirebase()
       await authApi.logout()
+    } catch {
+      // Ignore
     } finally {
       clearTokens()
       set({ user: null, vendorStatus: null })

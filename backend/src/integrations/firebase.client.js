@@ -1,6 +1,6 @@
 'use strict';
 
-const admin = require('firebase-admin');
+const { cert, initializeApp } = require('firebase-admin/app');
 const env = require('../config/env');
 const logger = require('../config/logger');
 
@@ -8,8 +8,8 @@ let firebaseApp = null;
 
 function getFirebaseApp() {
   if (!firebaseApp) {
-    firebaseApp = admin.initializeApp({
-      credential: admin.credential.cert({
+    firebaseApp = initializeApp({
+      credential: cert({
         projectId: env.firebase.projectId,
         privateKey: env.firebase.privateKey,
         clientEmail: env.firebase.clientEmail,
@@ -21,6 +21,7 @@ function getFirebaseApp() {
 }
 
 async function sendPushNotification(fcmToken, { title, body, data = {} }) {
+  const { getMessaging } = require('firebase-admin/messaging');
   const app = getFirebaseApp();
 
   const message = {
@@ -34,7 +35,7 @@ async function sendPushNotification(fcmToken, { title, body, data = {} }) {
   };
 
   try {
-    const messageId = await app.messaging().send(message);
+    const messageId = await getMessaging(app).send(message);
     logger.debug('[Firebase] Push notification sent', { messageId });
     return messageId;
   } catch (err) {
@@ -46,6 +47,7 @@ async function sendPushNotification(fcmToken, { title, body, data = {} }) {
 async function sendMulticastNotification(fcmTokens, { title, body, data = {} }) {
   if (!fcmTokens.length) return;
 
+  const { getMessaging } = require('firebase-admin/messaging');
   const app = getFirebaseApp();
 
   const message = {
@@ -56,7 +58,7 @@ async function sendMulticastNotification(fcmTokens, { title, body, data = {} }) 
   };
 
   try {
-    const response = await app.messaging().sendEachForMulticast(message);
+    const response = await getMessaging(app).sendEachForMulticast(message);
     logger.debug('[Firebase] Multicast sent', {
       successCount: response.successCount,
       failureCount: response.failureCount,
@@ -71,7 +73,20 @@ async function sendMulticastNotification(fcmTokens, { title, body, data = {} }) 
 async function verifyFirebaseToken(idToken) {
   const app = getFirebaseApp();
   try {
-    const decodedToken = await app.auth().verifyIdToken(idToken);
+    const { getAuth } = require('firebase-admin/auth');
+    // Verify signature, expiration, and revocation status against Firebase
+    const decodedToken = await getAuth(app).verifyIdToken(idToken, true);
+    const expectedIssuer = `https://securetoken.google.com/${env.firebase.projectId}`;
+
+    if (decodedToken.aud !== env.firebase.projectId || decodedToken.iss !== expectedIssuer) {
+      throw new Error('Firebase token audience or issuer mismatch');
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!decodedToken.exp || decodedToken.exp <= nowSec) {
+      throw new Error('Firebase token has expired');
+    }
+
     return decodedToken;
   } catch (err) {
     logger.warn('[Firebase] ID Token verification failed', { error: err.message });

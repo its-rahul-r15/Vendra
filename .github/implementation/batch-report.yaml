@@ -1,0 +1,166 @@
+batch_id: "B01"
+completed_tasks: ["T001", "T002", "T003", "T004", "T005", "T006", "T007"]
+in_progress_tasks: ["T008"]
+blocked_tasks: []
+files_changed:
+  T001:
+    - file: "admin/src/lib/firebase.js"
+      change_type: "created"
+      description: "Added Firebase Google Sign-In client."
+    - file: "admin/src/context/AuthContext.jsx"
+      change_type: "modified"
+      description: "Exchanged Firebase ID tokens with backend and enforced Admin roles."
+    - file: "admin/src/pages/Login.jsx"
+      change_type: "modified"
+      description: "Removed password/demo login in favor of Google Sign-In."
+    - file: "admin/src/services/api.js"
+      change_type: "modified"
+      description: "Added Google login request, credentialed calls, and explicit-token precedence."
+    - file: "admin/.env.example"
+      change_type: "modified"
+      description: "Documented electronic-care Firebase client config."
+    - file: "admin/package.json"
+      change_type: "modified"
+      description: "Added Firebase SDK dependency."
+  T002:
+    - file: "backend/src/config/env.js"
+      change_type: "modified"
+      description: "Loads service-account JSON and uses its project_id."
+    - file: "backend/src/integrations/firebase.client.js"
+      change_type: "modified"
+      description: "Uses modular Firebase Admin APIs compatible with v14."
+    - file: "backend/.gitignore"
+      change_type: "modified"
+      description: "Ignores backend/secrets."
+  T003:
+    - file: "backend/src/modules/vendors/vendor.service.js"
+      change_type: "modified"
+      description: "Promotes customer sellers after approval without overwriting existing privileged roles."
+    - file: "backend/tests/unit/vendor.onboarding.test.js"
+      change_type: "created"
+      description: "Covers application role safety, approval promotion, and approved store resolution."
+  T004:
+    - file: "backend/src/modules/catalog/catalog.routes.js"
+      change_type: "modified"
+      description: "Restricts global catalog administration routes to catalog/admin roles."
+    - file: "backend/src/modules/catalog/catalog.service.js"
+      change_type: "modified"
+      description: "Enforces active approved ownership and blocks seller listing identity changes."
+    - file: "backend/tests/unit/catalog.ownership.test.js"
+      change_type: "created"
+      description: "Covers seller listing ownership, approval state, and immutable listing identity."
+  T005:
+    - file: "backend/src/modules/orders/order.stateMachine.js"
+      change_type: "modified"
+      description: "Rejects PREPARING to DELIVERED as an invalid direct transition."
+    - file: "web/src/components/vendor/SellerOrdersTab.jsx"
+      change_type: "modified"
+      description: "Hides the invalid direct PLACED-to-SHIPPED action."
+    - file: "backend/tests/unit/vendor.workflows.test.js"
+      change_type: "created"
+      description: "Tests seller shipment tracking and notes persistence."
+    - file: "backend/tests/integration/authAndSeller.test.js"
+      change_type: "modified"
+      description: "Mocks UUID in route integration tests for the Jest runtime."
+    - file: "backend/tests/integration/health.test.js"
+      change_type: "modified"
+      description: "Mocks UUID in route integration tests for the Jest runtime."
+  T006:
+    - file: "backend/src/modules/orders/order.service.js"
+      change_type: "modified"
+      description: "Enforces store return policy and delivery-based return windows."
+    - file: "backend/tests/unit/order.return.test.js"
+      change_type: "created"
+      description: "Tests accepted, disabled, and expired return windows."
+    - file: "backend/tests/unit/vendor.workflows.test.js"
+      change_type: "modified"
+      description: "Tests seller return approval, refund queuing, rejection, and audit records."
+traceability:
+  - requirement: "REQ-001"
+    plan_item: "Phase 1: Firebase Google Auth"
+    task: "T002"
+    files: ["backend/src/config/env.js", "backend/src/integrations/firebase.client.js"]
+    status: "completed"
+  - requirement: "REQ-002"
+    plan_item: "Phase 1: Admin Google Sign-In"
+    task: "T001"
+    files: ["admin/src/lib/firebase.js", "admin/src/context/AuthContext.jsx", "admin/src/pages/Login.jsx"]
+    status: "completed"
+  - requirement: "REQ-005"
+    plan_item: "Phase 4: Seller order fulfillment"
+    task: "T005"
+    files: ["backend/src/modules/orders/order.stateMachine.js", "backend/src/modules/vendors/vendor.service.js", "web/src/components/vendor/SellerOrdersTab.jsx", "backend/tests/unit/vendor.workflows.test.js"]
+    status: "completed"
+  - requirement: "REQ-003"
+    plan_item: "Phase 2: Seller onboarding and store resolution"
+    task: "T003"
+    files: ["backend/src/modules/vendors/vendor.service.js", "backend/tests/unit/vendor.onboarding.test.js"]
+    status: "completed"
+  - requirement: "REQ-004"
+    plan_item: "Phase 3: Seller catalog and ownership controls"
+    task: "T004"
+    files: ["backend/src/modules/catalog/catalog.routes.js", "backend/src/modules/catalog/catalog.service.js"]
+    status: "completed"
+  - requirement: "REQ-006"
+    plan_item: "Phase 5: Seller returns and refunds"
+    task: "T006"
+    files: ["backend/src/modules/orders/order.service.js", "backend/src/modules/vendors/vendor.service.js"]
+    status: "completed"
+  - requirement: "REQ-007"
+    plan_item: "Phase 6: Seller operations dashboard"
+    task: "T007"
+    files: ["web/src/pages/VendorDashboardPage.jsx", "web/src/components/vendor", "backend/src/modules/vendors/vendor.routes.js"]
+    status: "completed"
+protocol_violation: false
+errors: []
+warnings:
+  - "Admin lint exits successfully but reports existing warnings in multiple files."
+  - "No live authentication request was made; Firebase Console provider/domain settings must be enabled."
+  - "Restart the backend process before retesting; the posted log still shows the old ftafat-48f91 process configuration."
+  - "Full backend run fails because tests/masters.test.js contains no Jest tests and the process reports a MongoDB teardown error."
+  - "Admin build was not rerun after the explicit-token interceptor adjustment because the command was denied; the earlier Admin build was successful."
+  - "The latest focused backend run passed 9 suites and 30 tests."
+  - "Web build was not rerun after the seller order UI adjustment; live Google authentication was not verified."
+test_results:
+  T001:
+    command: "npm --prefix admin run build; npm --prefix admin run lint"
+    passed: 0
+    failed: 0
+    skipped: 0
+    failures: []
+  T002:
+    command: "npm --prefix backend test -- --runTestsByPath tests/integration/authAndSeller.test.js tests/integration/health.test.js tests/unit/order.stateMachine.test.js tests/unit/firebase.client.test.js tests/unit/auth.service.test.js"
+    passed: 17
+    failed: 0
+    skipped: 0
+    failures: []
+  T005:
+    command: "npm --prefix backend test -- --runTestsByPath tests/unit/order.stateMachine.test.js tests/unit/vendor.workflows.test.js"
+    passed: 8
+    failed: 0
+    skipped: 0
+    failures: []
+  T003:
+    command: "npm --prefix backend test -- --runTestsByPath tests/unit/vendor.onboarding.test.js"
+    passed: 4
+    failed: 0
+    skipped: 0
+    failures: []
+  T004:
+    command: "npm --prefix backend test -- --runTestsByPath tests/unit/catalog.ownership.test.js"
+    passed: 3
+    failed: 0
+    skipped: 0
+    failures: []
+  T006:
+    command: "npm --prefix backend test -- --runTestsByPath tests/unit/order.return.test.js tests/unit/vendor.workflows.test.js"
+    passed: 6
+    failed: 0
+    skipped: 0
+    failures: []
+  T008:
+    command: "npm --prefix backend test -- --runTestsByPath tests/unit/vendor.workflows.test.js tests/unit/order.return.test.js tests/unit/catalog.ownership.test.js tests/unit/vendor.onboarding.test.js tests/integration/authAndSeller.test.js tests/integration/health.test.js tests/unit/order.stateMachine.test.js tests/unit/firebase.client.test.js tests/unit/auth.service.test.js"
+    passed: 30
+    failed: 0
+    skipped: 0
+    failures: []

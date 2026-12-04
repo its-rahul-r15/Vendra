@@ -5,7 +5,7 @@ const VendorListing = require('./vendorListing.model');
 const Category = require('./category.model');
 const Vendor = require('../vendors/vendor.model');
 const { VERTICALS, VENDOR_TYPES, VENDOR_OWNERSHIP } = require('../../common/constants/orderStatuses');
-const { BusinessError, NotFoundError, ValidationError } = require('../../common/errors');
+const { BusinessError, NotFoundError, ValidationError, ForbiddenError } = require('../../common/errors');
 const ERROR_CODES = require('../../common/constants/errorCodes');
 const auditService = require('../audit');
 const outboxService = require('../outbox');
@@ -265,6 +265,13 @@ class CatalogService {
   }
 
   async createVendorItem(data, actor) {
+    const isAdmin = ['admin', 'super_admin', 'ops_admin', 'catalog_admin'].includes(actor?.role);
+    if (!isAdmin) {
+      const ownsVendor = await Vendor.exists({ _id: data.vendorId, ownerId: actor.id, 'approval.status': 'approved', isActive: true });
+      if (!ownsVendor) {
+        throw new ForbiddenError('You do not have permission to add products to this store', ERROR_CODES.FORBIDDEN);
+      }
+    }
     const item = new CatalogItem({
       ...data,
       scope: 'vendor',
@@ -297,6 +304,13 @@ class CatalogService {
   }
 
   async createListing(data, actor) {
+    const isAdmin = ['admin', 'super_admin', 'ops_admin', 'catalog_admin'].includes(actor?.role);
+    if (!isAdmin) {
+      const ownsVendor = await Vendor.exists({ _id: data.vendorId, ownerId: actor.id, 'approval.status': 'approved', isActive: true });
+      if (!ownsVendor) {
+        throw new ForbiddenError('You do not have permission to create listings for this store', ERROR_CODES.FORBIDDEN);
+      }
+    }
     const listing = new VendorListing(data);
     await listing.save();
 
@@ -325,6 +339,23 @@ class CatalogService {
 
     const existing = await VendorListing.findById(listingId);
     if (!existing) throw new NotFoundError('Listing not found', ERROR_CODES.NOT_FOUND);
+
+    const isAdmin = ['admin', 'super_admin', 'ops_admin', 'catalog_admin'].includes(actor?.role);
+    if (!isAdmin) {
+      const ownsVendor = await Vendor.exists({
+        _id: existing.vendorId,
+        ownerId: actor.id,
+        'approval.status': 'approved',
+        isActive: true,
+      });
+      if (!ownsVendor) {
+        throw new ForbiddenError('You do not own this listing', ERROR_CODES.FORBIDDEN);
+      }
+      if (['vendorId', 'itemId', 'createdBy'].some((field) => updates[field] !== undefined)) {
+        throw new ValidationError('Sellers cannot change listing ownership or product identity');
+      }
+      query.vendorId = existing.vendorId;
+    }
 
     // Check locked fields if actor is not super_admin/admin
     if (actor.role !== 'super_admin' && actor.role !== 'admin' && existing.lockedFields?.length) {
@@ -364,7 +395,7 @@ class CatalogService {
   }
 
   async search({ vertical, q, vendorId, categoryId, page = 1, limit = 20, sort = 'newest' }) {
-    const filter = { isAvailable: true };
+    const filter = { isAvailable: true, status: { $ne: 'archived' } };
     if (vertical) filter.vertical = vertical;
     if (vendorId) filter.vendorId = vendorId;
 

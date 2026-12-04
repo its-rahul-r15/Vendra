@@ -7,7 +7,7 @@ const cartService = require('../cart/cart.service');
 const restaurantService = require('../restaurants/restaurant.service');
 const stateMachine = require('./order.stateMachine');
 const { notificationQueue, analyticsQueue } = require('../../config/queue');
-const { NotFoundError, BusinessError, ConflictError } = require('../../common/errors');
+const { NotFoundError, BusinessError, ConflictError, ForbiddenError } = require('../../common/errors');
 const ERROR_CODES = require('../../common/constants/errorCodes');
 const { getPagination, buildPaginationMeta } = require('../../common/utils/pagination');
 const razorpayClient = require('../../integrations/razorpay.client');
@@ -252,8 +252,38 @@ async function placeOrder(userId, payload = {}) {
       razorpayOrderId: razorpayOrder.id,
       amount: totalAmount,
       currency: 'INR',
+      keyId: env.razorpay.keyId,
     } : null,
+    razorpayOrderId: razorpayOrder?.id,
+    keyId: env.razorpay.keyId,
   };
+}
+
+async function assertSellerOwnsOrder(order, requestingUser) {
+  const role = String(requestingUser?.role || '').toLowerCase();
+  if (['admin', 'super_admin', 'ops_admin'].includes(role)) return true;
+  if (!['restaurant_owner', 'merchant_owner', 'merchant_staff'].includes(role)) return true;
+
+  const Vendor = require('../vendors/vendor.model');
+  const Restaurant = require('../restaurants/restaurant.model');
+
+  const storeId = order.vendorId || order.restaurant;
+  if (!storeId) {
+    throw new ForbiddenError('Order store association missing');
+  }
+
+  const [vendorOwned, restOwned] = await Promise.all([
+    Vendor.exists({
+      $or: [{ _id: storeId }, { legacyRestaurantId: storeId }],
+      $and: [{ $or: [{ ownerId: requestingUser.id }, { 'staff.userId': requestingUser.id }] }],
+    }),
+    Restaurant.exists({ _id: storeId, owner: requestingUser.id }),
+  ]);
+
+  if (!vendorOwned && !restOwned) {
+    throw new ForbiddenError('Access denied: you do not own this order');
+  }
+  return true;
 }
 
 async function getOrderById(orderId, requestingUser) {
@@ -269,10 +299,13 @@ async function getOrderById(orderId, requestingUser) {
   const orderUserId = order.user?._id?.toString() || order.user?.toString() || order.customerId?.toString();
   const isOwner = orderUserId === requestingUser.id;
   const isAdmin = ['admin', 'super_admin', 'ops_admin'].includes(requestingUser.role);
-  const isRestaurant = ['restaurant_owner', 'merchant_owner'].includes(requestingUser.role);
+  const isRestaurant = ['restaurant_owner', 'merchant_owner', 'merchant_staff'].includes(requestingUser.role);
 
   if (!isOwner && !isAdmin && !isRestaurant) {
     throw new BusinessError('Access denied', ERROR_CODES.FORBIDDEN);
+  }
+  if (!isOwner && isRestaurant) {
+    await assertSellerOwnsOrder(order, requestingUser);
   }
 
   return order;
@@ -333,6 +366,10 @@ async function updateOrderStatus(orderId, newStatus, requestingUser, options = {
   const order = await Order.findById(orderId);
   if (!order) throw new NotFoundError('Order not found');
 
+  if (requestingUser) {
+    await assertSellerOwnsOrder(order, requestingUser);
+  }
+
   const actor = requestingUser
     ? { id: requestingUser.id || requestingUser._id, role: requestingUser.role || 'system' }
     : { role: 'system' };
@@ -345,6 +382,26 @@ async function updateOrderStatus(orderId, newStatus, requestingUser, options = {
   if (!order.orderNumber) {
     order.orderNumber = `FTF-${order._id.toString().slice(-6).toUpperCase()}`;
   }
+
+  if (String(order.orderStatus).toUpperCase() === 'DELIVERED') {
+    if (String(order.payment?.method || '').toUpperCase() === 'COD') {
+      order.payment.status = 'COD_COLLECTED';
+    }
+    try {
+      const ledgerService = require('../ledger/ledger.service');
+      const ledgerRes = await ledgerService.recordOrderDelivered(order);
+      if (ledgerRes) {
+        order.pricing = {
+          ...(order.pricing || {}),
+          commissionPaise: ledgerRes.commissionPaise,
+          vendorPayablePaise: ledgerRes.vendorPayablePaise,
+        };
+      }
+    } catch {
+      // non-blocking ledger sync
+    }
+  }
+
   await order.save();
 
   await order.populate('user', 'name phone email');
@@ -379,6 +436,9 @@ async function cancelOrder(orderId, reason, requestingUser) {
 
   if (!isCustomer && !isAdmin && !isMerchant) {
     throw new BusinessError('Not authorized to cancel this order', ERROR_CODES.FORBIDDEN);
+  }
+  if (!isCustomer && isMerchant) {
+    await assertSellerOwnsOrder(order, requestingUser);
   }
 
   const currentStatusUpper = (order.orderStatus || order.status || '').toUpperCase();
@@ -437,6 +497,81 @@ async function cancelOrder(orderId, reason, requestingUser) {
   return order;
 }
 
+async function requestReturn(orderId, { reason, notes = '', images = [] }, requestingUser) {
+  const order = await Order.findById(orderId);
+  if (!order) throw new NotFoundError('Order not found');
+
+  const orderUserId = order.user?._id?.toString() || order.user?.toString() || order.customerId?.toString();
+  if (orderUserId !== requestingUser.id) {
+    throw new ForbiddenError('You can only request a return for your own orders');
+  }
+
+  const currentStatusUpper = String(order.orderStatus || order.status || '').toUpperCase();
+  if (currentStatusUpper !== 'DELIVERED') {
+    throw new BusinessError('Return requests are only allowed on delivered orders', ERROR_CODES.ORDER_INVALID_TRANSITION);
+  }
+
+  const Vendor = require('../vendors/vendor.model');
+  const vendor = await Vendor.findById(order.vendorId || order.restaurant).select('policies').lean();
+  const returnWindowDays = Number(vendor?.policies?.returnWindowDays ?? 7);
+  if (
+    vendor?.policies?.acceptsReturns === false ||
+    !Number.isFinite(returnWindowDays) ||
+    returnWindowDays <= 0 ||
+    returnWindowDays > 60
+  ) {
+    throw new BusinessError('This store does not accept return requests', ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const deliveredEvent = [...(order.timeline || [])]
+    .reverse()
+    .find((event) => String(event.status).toUpperCase() === 'DELIVERED');
+  const deliveredAt = new Date(
+    order.shipping?.deliveredAt || deliveredEvent?.timestamp || deliveredEvent?.at || order.createdAt,
+  );
+  const returnDeadline = deliveredAt.getTime() + returnWindowDays * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(deliveredAt.getTime()) || Date.now() > returnDeadline) {
+    throw new BusinessError('The return window for this order has expired', ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  if (order.returnRequest?.status && order.returnRequest.status !== 'NONE') {
+    throw new BusinessError(`A return request already exists (${order.returnRequest.status})`, ERROR_CODES.ALREADY_EXISTS);
+  }
+
+  if (!reason || String(reason).trim().length < 3) {
+    throw new BusinessError('Please provide a reason for the return request', ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  order.returnRequest = {
+    status: 'REQUESTED',
+    reason: String(reason).trim(),
+    notes: String(notes || '').trim(),
+    images: Array.isArray(images) ? images.slice(0, 5) : [],
+    requestedAt: new Date(),
+  };
+
+  await order.save();
+
+  // Notify seller owner if linked
+  try {
+    const Notification = require('../notifications/notification.model');
+    const store = await Vendor.findById(order.vendorId || order.restaurant).select('ownerId name').lean();
+    if (store?.ownerId) {
+      await Notification.create({
+        user: store.ownerId,
+        title: `Return Requested (${order.orderNumber})`,
+        body: `A customer requested a return: "${order.returnRequest.reason}"`,
+        type: 'return_request',
+        data: { orderId: String(order._id), vendorId: String(store._id) },
+      });
+    }
+  } catch {
+    // non-blocking
+  }
+
+  return order;
+}
+
 module.exports = {
   placeOrder,
   getOrderById,
@@ -444,4 +579,5 @@ module.exports = {
   getRestaurantOrders,
   updateOrderStatus,
   cancelOrder,
+  requestReturn,
 };

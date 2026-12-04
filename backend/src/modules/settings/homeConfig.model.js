@@ -13,6 +13,69 @@ const sectionConfigSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const valuePropSchema = new mongoose.Schema(
+  {
+    icon: { type: String, default: 'Truck' }, // 'Truck', 'ShieldCheck', 'RotateCcw', 'Sparkles'
+    title: { type: String, required: true },
+    desc: { type: String, required: true },
+    color: { type: String, default: 'text-[#990024]' },
+    enabled: { type: Boolean, default: true },
+  },
+  { _id: true }
+);
+
+const defaultCompanyInfo = {
+  brandName: 'vendra',
+  email: 'concierge@vendra.io',
+  phone: '+91 99999 99999',
+  address: 'Vendra Technologies Pvt Ltd, One Horizon Center, Golf Course Rd, DLF Phase 5, Gurugram, 122002',
+  socials: {
+    instagram: 'https://instagram.com',
+    linkedin: 'https://linkedin.com',
+    twitter: 'https://x.com',
+  },
+  legal: {
+    termsUrl: '/terms',
+    privacyUrl: '/privacy',
+  },
+  trustBadges: {
+    deliveryText: 'Free Express Delivery',
+    warrantyText: '100% Genuine Guaranteed',
+    partnerNotice: 'We work in close partnership with verified independent creators and certified global suppliers.',
+  },
+};
+
+const defaultProps = [
+  {
+    icon: 'Truck',
+    title: 'Free Express Shipping',
+    desc: 'Across India on orders over ₹499',
+    color: 'text-[#990024]',
+    enabled: true,
+  },
+  {
+    icon: 'ShieldCheck',
+    title: '100% Genuine Guarantee',
+    desc: 'Verified brand sellers with warranty',
+    color: 'text-emerald-600',
+    enabled: true,
+  },
+  {
+    icon: 'RotateCcw',
+    title: '7-Day Easy Returns',
+    desc: 'Instant doorstep pickup & refund',
+    color: 'text-amber-500',
+    enabled: true,
+  },
+  {
+    icon: 'Sparkles',
+    title: 'Curated Artisan Goods',
+    desc: 'Bespoke independent collections',
+    color: 'text-rose-600',
+    enabled: true,
+  },
+];
+
 const homeConfigSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'default', unique: true },
@@ -57,6 +120,14 @@ const homeConfigSchema = new mongoose.Schema(
         type: sectionConfigSchema,
         default: () => ({ enabled: true, title: 'Must-Try Products', subtitle: 'Handpicked dishes from top restaurants', limit: 15, sortOrder: 10 }),
       },
+    },
+    valueProps: {
+      type: [valuePropSchema],
+      default: defaultProps,
+    },
+    companyInfo: {
+      type: mongoose.Schema.Types.Mixed,
+      default: defaultCompanyInfo,
     },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },

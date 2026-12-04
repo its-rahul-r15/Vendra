@@ -1,92 +1,115 @@
 'use strict';
 
-const env = require('./env');
+/**
+ * In-memory key-value store (replaces Redis / ioredis).
+ * Supports TTL via setTimeout so OTP expiry still works.
+ * No external dependency required.
+ */
+
 const logger = require('./logger');
 
-// In-memory mock Redis for when Redis server is unavailable (local dev)
-function createMockRedis() {
-  const store = new Map();
-  logger.warn('[Redis] Using in-memory mock (Redis server not available)');
-  return {
-    get: async (k) => store.get(k) ?? null,
-    set: async (k, v, ...args) => { store.set(k, v); return 'OK'; },
-    del: async (...keys) => { keys.forEach(k => store.delete(k)); return keys.length; },
-    keys: async (pattern) => [...store.keys()].filter(k => k.includes(pattern.replace('*', ''))),
-    expire: async () => 1,
-    ttl: async () => -1,
-    incr: async (k) => { const v = (Number(store.get(k)) || 0) + 1; store.set(k, String(v)); return v; },
-    hset: async (k, ...args) => 1,
-    hget: async () => null,
-    hdel: async () => 1,
-    hgetall: async () => null,
-    lpush: async () => 1,
-    lrange: async () => [],
-    sadd: async () => 1,
-    smembers: async () => [],
-    on: () => {},
-    once: () => {},
-    emit: () => {},
-    status: 'ready',
-    disconnect: async () => {},
-    quit: async () => 'OK',
-    duplicate: function() { return this; },
-    subscribe: async () => {},
-    publish: async () => 0,
-  };
-}
+const store = new Map();      // key → value
+const ttlMap = new Map();     // key → timeout handle
 
-let activeInstance = createMockRedis();
-activeInstance._isMock = true;
-
-const redisProxy = new Proxy({}, {
-  get(target, prop) {
-    if (prop === '_isMock') return activeInstance._isMock;
-    if (typeof activeInstance[prop] === 'function') {
-      return activeInstance[prop].bind(activeInstance);
-    }
-    return activeInstance[prop];
+function _clearTtl(key) {
+  if (ttlMap.has(key)) {
+    clearTimeout(ttlMap.get(key));
+    ttlMap.delete(key);
   }
-});
-
-try {
-  const Redis = require('ioredis');
-
-  const redisConfig = env.redis.url || {
-    host: env.redis.host,
-    port: env.redis.port,
-    username: 'default',
-    password: env.redis.password || undefined,
-  };
-
-  const commonOptions = {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    connectTimeout: 10000,
-    lazyConnect: true,
-    retryStrategy(times) {
-      if (times > 10) return null;
-      return Math.min(times * 200, 3000);
-    },
-  };
-
-  const client = typeof redisConfig === 'string'
-    ? new Redis(redisConfig, commonOptions)
-    : new Redis({ ...redisConfig, ...commonOptions });
-
-  client.on('error', (err) => {
-    logger.warn('[Redis] Connection warning:', { error: err.message });
-  });
-
-  client.connect().then(() => {
-    logger.info('[Redis] Connected to Redis Cloud successfully 🚀');
-    activeInstance = client;
-    activeInstance._isMock = false;
-  }).catch((err) => {
-    logger.warn('[Redis] Initial connection failed — continuing with in-memory mock', { error: err.message });
-  });
-
-} catch (e) {
-  logger.warn('[Redis] ioredis not found — using in-memory mock');
 }
 
-module.exports = redisProxy;
+function _setTtl(key, seconds) {
+  _clearTtl(key);
+  const handle = setTimeout(() => {
+    store.delete(key);
+    ttlMap.delete(key);
+  }, seconds * 1000);
+  // Don't block process exit
+  if (handle.unref) handle.unref();
+  ttlMap.set(key, handle);
+}
+
+const redis = {
+  _isMock: true,
+
+  async get(key) {
+    return store.has(key) ? store.get(key) : null;
+  },
+
+  async set(key, value, ...args) {
+    store.set(key, String(value));
+    // Support: set(key, val, 'EX', seconds)
+    const exIdx = args.findIndex(a => typeof a === 'string' && a.toUpperCase() === 'EX');
+    if (exIdx !== -1 && args[exIdx + 1]) {
+      _setTtl(key, Number(args[exIdx + 1]));
+    }
+    return 'OK';
+  },
+
+  async del(...keys) {
+    keys.forEach(k => { store.delete(k); _clearTtl(k); });
+    return keys.length;
+  },
+
+  async incr(key) {
+    const val = (Number(store.get(key)) || 0) + 1;
+    store.set(key, String(val));
+    return val;
+  },
+
+  async expire(key, seconds) {
+    if (store.has(key)) _setTtl(key, seconds);
+    return store.has(key) ? 1 : 0;
+  },
+
+  async ttl(key) {
+    return ttlMap.has(key) ? -2 : (store.has(key) ? -1 : -2);
+  },
+
+  async keys(pattern) {
+    const p = pattern.replace(/\*/g, '');
+    return [...store.keys()].filter(k => k.includes(p));
+  },
+
+  // Pipeline/multi — returns a chainable object that runs all commands
+  multi() {
+    const cmds = [];
+    const chain = {
+      incr(key)         { cmds.push(['incr', key]);         return chain; },
+      expire(key, sec)  { cmds.push(['expire', key, sec]);  return chain; },
+      del(...keys)      { cmds.push(['del', ...keys]);       return chain; },
+      set(k, v, ...a)   { cmds.push(['set', k, v, ...a]);   return chain; },
+      async exec() {
+        const results = [];
+        for (const [cmd, ...args] of cmds) {
+          results.push(await redis[cmd](...args));
+        }
+        return results;
+      },
+    };
+    return chain;
+  },
+
+  // Stubs for unused queue/socket methods
+  async hset()     { return 1; },
+  async hget()     { return null; },
+  async hdel()     { return 1; },
+  async hgetall()  { return null; },
+  async lpush()    { return 1; },
+  async lrange()   { return []; },
+  async sadd()     { return 1; },
+  async smembers() { return []; },
+  async publish()  { return 0; },
+  async subscribe(){ return; },
+  on()             { return this; },
+  once()           { return this; },
+  emit()           { return this; },
+  status: 'ready',
+  async disconnect() {},
+  async quit()     { return 'OK'; },
+  duplicate()      { return this; },
+};
+
+logger.info('[Redis] Using in-memory store (no external Redis required)');
+
+module.exports = redis;

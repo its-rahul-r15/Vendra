@@ -1,13 +1,20 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 require('dotenv').config();
+
+const FIREBASE_ENV_VARS = [
+  'FIREBASE_PROJECT_ID',
+  'FIREBASE_PRIVATE_KEY',
+  'FIREBASE_CLIENT_EMAIL',
+];
 
 const REQUIRED_VARS = [
   'NODE_ENV',
   'PORT',
   'MONGODB_URI',
-  'REDIS_HOST',
-  'REDIS_PORT',
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
   'JWT_ACCESS_EXPIRES_IN',
@@ -16,17 +23,13 @@ const REQUIRED_VARS = [
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
-  'CLOUDINARY_CLOUD_NAME',
-  'CLOUDINARY_API_KEY',
-  'CLOUDINARY_API_SECRET',
-  'FIREBASE_PROJECT_ID',
-  'FIREBASE_PRIVATE_KEY',
-  'FIREBASE_CLIENT_EMAIL',
-  'GOOGLE_MAPS_API_KEY',
 ];
 
 function validateEnv() {
   const missing = REQUIRED_VARS.filter((key) => !process.env[key]);
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_PATH) {
+    missing.push(...FIREBASE_ENV_VARS.filter((key) => !process.env[key]));
+  }
 
   if (missing.length > 0) {
     throw new Error(
@@ -41,6 +44,31 @@ if (process.env.NODE_ENV !== 'production') {
 
 validateEnv();
 
+function loadFirebaseServiceAccount() {
+  const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+  if (!serviceAccountPath) return null;
+
+  const resolvedPath = path.isAbsolute(serviceAccountPath)
+    ? serviceAccountPath
+    : path.resolve(__dirname, '../..', serviceAccountPath);
+
+  let serviceAccount;
+  try {
+    serviceAccount = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`[Config] Unable to load Firebase service-account file at ${resolvedPath}: ${err.message}`);
+  }
+
+  const missingFields = ['project_id', 'private_key', 'client_email'].filter((key) => !serviceAccount[key]);
+  if (missingFields.length > 0) {
+    throw new Error(`[Config] Firebase service-account file is missing required fields: ${missingFields.join(', ')}`);
+  }
+
+  return serviceAccount;
+}
+
+const firebaseServiceAccount = loadFirebaseServiceAccount();
+
 const env = {
   node: {
     env: process.env.NODE_ENV,
@@ -52,11 +80,12 @@ const env = {
   db: {
     uri: process.env.MONGODB_URI,
   },
-  redis: {
-    host: process.env.REDIS_HOST,
-    port: parseInt(process.env.REDIS_PORT, 10),
-    password: process.env.REDIS_PASSWORD || undefined,
-    url: process.env.REDIS_URL || undefined,
+  r2: {
+    accountId: process.env.R2_ACCOUNT_ID || '',
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+    bucket: process.env.R2_BUCKET_NAME || '',
+    publicUrl: process.env.R2_PUBLIC_URL || '', // e.g. https://pub-xxx.r2.dev
   },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,
@@ -72,28 +101,15 @@ const env = {
     keySecret: process.env.RAZORPAY_KEY_SECRET,
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
   },
-  cloudinary: {
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
-    apiKey: process.env.CLOUDINARY_API_KEY,
-    apiSecret: process.env.CLOUDINARY_API_SECRET,
-  },
   firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID,
-    privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
-    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    projectId: firebaseServiceAccount ? firebaseServiceAccount.project_id : process.env.FIREBASE_PROJECT_ID,
+    privateKey: firebaseServiceAccount
+      ? firebaseServiceAccount.private_key
+      : process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+    clientEmail: firebaseServiceAccount ? firebaseServiceAccount.client_email : process.env.FIREBASE_CLIENT_EMAIL,
   },
-  maps: {
-    apiKey: process.env.GOOGLE_MAPS_API_KEY,
-  },
-  otp: {
-    ttlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '300', 10),
-    maxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10),
-  },
-  wakit: {
-    apiKey: process.env.WAKIT_API_KEY || '',
-    templateName: process.env.WAKIT_TEMPLATE_NAME || 'ftafat',
-    templateLang: process.env.WAKIT_TEMPLATE_LANG || 'en',
-    baseUrl: process.env.WAKIT_BASE_URL || 'https://wakit.in/api/v1',
+  cookie: {
+    sameSite: process.env.COOKIE_SAMESITE || '',
   },
   onesignal: {
     appId: process.env.ONESIGNAL_APP_ID || '06421e37-d6b3-4074-8b76-565e25449498',

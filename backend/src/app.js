@@ -26,20 +26,13 @@ const allowedOrigins = [
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
-  if (env.isDev) return true;
+  if (env.node.isDevelopment) return true;
   if (allowedOrigins.includes(origin)) return true;
   if (
     origin.startsWith('http://localhost') ||
     origin.startsWith('http://127.0.0.1') ||
-    origin.startsWith('http://192.168.') ||
-    origin.startsWith('http://10.') ||
     origin.startsWith('exp://')
   ) {
-    return true;
-  }
-  // Allow all Vercel deployment and preview URLs (*.vercel.app)
-  const host = origin.replace(/^https?:\/\//, '').split(':')[0];
-  if (host.endsWith('.vercel.app')) {
     return true;
   }
   return false;
@@ -52,7 +45,7 @@ app.use(helmet({
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'"],
-      imgSrc: ["'self'", 'https://res.cloudinary.com', 'data:'],
+      imgSrc: ["'self'", 'data:', '*.r2.dev', 'pub-*.r2.dev', 'https:'],
     },
   },
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
@@ -68,7 +61,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Idempotency-Key'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Idempotency-Key', 'X-Vendor-Id'],
 };
 
 app.use(cors(corsOptions));

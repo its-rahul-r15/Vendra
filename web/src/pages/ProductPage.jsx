@@ -11,7 +11,7 @@ import {
   Store,
   RotateCcw,
 } from 'lucide-react'
-import { catalogApi } from '@/api'
+import { catalogApi, feedApi } from '@/api'
 import { useCartStore } from '@/stores/cart.store'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
@@ -26,6 +26,10 @@ export function ProductPage() {
   const [listing, setListing] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [trustBadges, setTrustBadges] = useState({
+    deliveryText: 'Free Express Delivery',
+    warrantyText: '100% Genuine Guaranteed',
+  })
 
   const addItem = useCartStore((state) => state.addItem)
   const setQuantity = useCartStore((state) => state.setQuantity)
@@ -39,13 +43,20 @@ export function ProductPage() {
 
   useEffect(() => {
     let active = true
-    catalogApi
-      .product(id)
-      .then((data) => {
-        if (active) setListing(data)
-      })
-      .catch((err) => {
-        if (active) setError(err.message)
+    Promise.allSettled([catalogApi.product(id), feedApi.config()])
+      .then(([productRes, configRes]) => {
+        if (!active) return
+        if (productRes.status === 'fulfilled') {
+          setListing(productRes.value)
+        } else {
+          setError(productRes.reason?.message || 'Product not found')
+        }
+        if (configRes.status === 'fulfilled' && configRes.value?.companyInfo?.trustBadges) {
+          setTrustBadges((prev) => ({
+            ...prev,
+            ...configRes.value.companyInfo.trustBadges,
+          }))
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -221,15 +232,15 @@ export function ProductPage() {
             )}
           </div>
 
-          {/* Guarantees */}
+          {/* Dynamic Guarantees from Admin */}
           <div className="pt-4 border-t border-black/[0.05] grid grid-cols-2 gap-4 text-xs font-semibold text-[#6e686a]">
             <div className="flex items-center gap-2">
               <Truck className="size-4 text-[#990024]" />
-              <span>Free Express Delivery</span>
+              <span>{trustBadges.deliveryText}</span>
             </div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-emerald-600" />
-              <span>100% Genuine Guaranteed</span>
+              <span>{trustBadges.warrantyText}</span>
             </div>
           </div>
 

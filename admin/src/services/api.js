@@ -16,12 +16,18 @@ export const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true,
   timeout: 10000,
 });
 
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('vendra_admin_token');
-  if (token && token !== 'demo-vendra-jwt-token' && token !== 'null') {
+  if (
+    token &&
+    token !== 'demo-vendra-jwt-token' &&
+    token !== 'null' &&
+    !config.headers.Authorization
+  ) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -30,8 +36,10 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const isLoginRequest = error.config?.url?.includes('/auth/login');
-    if (error.response?.status === 401 && !isLoginRequest) {
+    const isAuthRequest = ['/auth/google', '/auth/logout', '/auth/refresh'].some((path) =>
+      error.config?.url?.includes(path)
+    );
+    if (error.response?.status === 401 && !isAuthRequest) {
       localStorage.removeItem('vendra_admin_token');
       localStorage.removeItem('vendra_admin_user');
       if (window.location.pathname !== '/login') {
@@ -51,11 +59,8 @@ export const api = {
   },
 
   // Auth
-  login: async ({ email, phone, password }) => {
-    const payload = { password };
-    if (email) payload.email = email;
-    if (phone) payload.phone = phone;
-    const res = await apiClient.post('/auth/login', payload);
+  loginWithGoogle: async ({ idToken }) => {
+    const res = await apiClient.post('/auth/google', { idToken });
     return res.data?.data;
   },
 
@@ -111,6 +116,20 @@ export const api = {
   createRestaurant: async (payload) => {
     const res = await apiClient.post('/restaurants', payload);
     return res.data?.data;
+  },
+
+  // Seller Applications (Onboarding)
+  getSellerApplications: async (params = {}) => {
+    const res = await apiClient.get('/admin/seller-applications', { params });
+    return res.data?.data || res.data;
+  },
+  approveSellerApplication: async (id) => {
+    const res = await apiClient.post(`/admin/seller-applications/${id}/approve`);
+    return res.data?.data || res.data;
+  },
+  rejectSellerApplication: async (id, reason = 'Application does not meet platform requirements') => {
+    const res = await apiClient.post(`/admin/seller-applications/${id}/reject`, { reason });
+    return res.data?.data || res.data;
   },
 
   // Restaurant Menu Management

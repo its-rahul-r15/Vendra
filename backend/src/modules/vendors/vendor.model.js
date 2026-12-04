@@ -33,7 +33,13 @@ const vendorSchema = new mongoose.Schema(
       default: VENDOR_OWNERSHIP.MERCHANT,
     },
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    legacyRestaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', index: true },
     staff: [vendorStaffSchema],
+    description: { type: String, trim: true, maxlength: 1000, default: '' },
+    contact: {
+      phone: { type: String, trim: true, default: '' },
+      email: { type: String, trim: true, lowercase: true, default: '' },
+    },
 
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },
@@ -69,20 +75,40 @@ const vendorSchema = new mongoose.Schema(
     pauseReason: { type: String },
 
     approval: {
-      status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved' },
+      status: { type: String, enum: ['pending', 'approved', 'rejected', 'suspended'], default: 'approved' },
       kybDocs: [{ title: String, url: String }],
       reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       reviewedAt: { type: Date },
       adminNote: { type: String, trim: true },
     },
 
+    kyc: {
+      panNumber: { type: String, trim: true, uppercase: true, default: '' },
+      gstNumber: { type: String, trim: true, uppercase: true, default: '' },
+      fssaiNumber: { type: String, trim: true, default: '' },
+      bankAccountName: { type: String, trim: true, default: '' },
+      bankAccountLast4: { type: String, trim: true, default: '' },
+      bankAccountNumber: { type: String, trim: true, select: false },
+      bankIfsc: { type: String, trim: true, uppercase: true, default: '' },
+      upiId: { type: String, trim: true, default: '' },
+      kycStatus: { type: String, enum: ['unverified', 'pending', 'verified'], default: 'unverified' },
+    },
+
+    policies: {
+      shippingPolicy: { type: String, trim: true, maxlength: 1000, default: 'Ships within 1-2 business days.' },
+      acceptsReturns: { type: Boolean, default: true },
+      returnWindowDays: { type: Number, default: 7, min: 0, max: 60 },
+      returnPolicy: { type: String, trim: true, maxlength: 1000, default: 'Eligible items can be returned within 7 days of delivery.' },
+    },
+
     sellerApplication: {
       businessName: { type: String, trim: true },
-      businessType: { type: String, enum: ['restaurant', 'grocery', 'both'] },
+      businessType: { type: String, enum: ['restaurant', 'grocery', 'both', 'commerce'] },
       ownerName: { type: String, trim: true },
       businessPhone: { type: String, trim: true },
       businessEmail: { type: String, trim: true, lowercase: true },
       gstNumber: { type: String, trim: true },
+      panNumber: { type: String, trim: true },
       fssaiNumber: { type: String, trim: true },
       businessAddress: {
         line1: { type: String, trim: true },
@@ -121,7 +147,7 @@ const vendorSchema = new mongoose.Schema(
 
 vendorSchema.index({ location: '2dsphere' });
 vendorSchema.index({ vertical: 1, isActive: 1, isOpen: 1 });
-vendorSchema.index({ ownerId: 1 });
+vendorSchema.index({ ownerId: 1, 'approval.status': 1 });
 vendorSchema.index({ 'staff.userId': 1 });
 vendorSchema.index({ 'approval.status': 1 });
 

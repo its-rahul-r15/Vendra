@@ -51,6 +51,9 @@ const vendorListingSchema = new mongoose.Schema(
     },
 
     isAvailable: { type: Boolean, default: true, index: true },
+    status: { type: String, enum: ['active', 'draft', 'archived'], default: 'active', index: true },
+    isMadeToOrder: { type: Boolean, default: false },
+    leadTimeDays: { type: Number, default: 0 },
     availableFrom: { type: String }, // e.g. "07:00"
     availableTo: { type: String },   // e.g. "11:00" for breakfast
     maxQtyPerOrder: { type: Number, default: 10 },
@@ -75,6 +78,8 @@ const vendorListingSchema = new mongoose.Schema(
 vendorListingSchema.index({ vendorId: 1, itemId: 1 }, { unique: true });
 vendorListingSchema.index({ vendorId: 1, isAvailable: 1, vertical: 1 });
 vendorListingSchema.index({ vertical: 1, isAvailable: 1 });
+vendorListingSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
+vendorListingSchema.index({ vendorId: 1, 'stock.track': 1, 'stock.available': 1 });
 
 const VendorListing = mongoose.model('VendorListing', vendorListingSchema);
 module.exports = VendorListing;

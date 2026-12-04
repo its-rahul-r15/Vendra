@@ -48,14 +48,14 @@ const userSchema = new mongoose.Schema(
       enum: Object.values(ROLES),
       default: ROLES.CUSTOMER,
     },
-    passwordHash: { type: String, select: false },
     refreshTokenHash: { type: String, select: false },
 
     googleId: { type: String, sparse: true, index: true },
+    firebaseUid: { type: String, sparse: true, index: true },
     authProvider: {
       type: String,
-      enum: ['phone', 'google', 'email', 'otp'],
-      default: 'phone',
+      enum: ['google', 'phone', 'email', 'otp'],
+      default: 'google',
     },
 
     isVerified: { type: Boolean, default: false },

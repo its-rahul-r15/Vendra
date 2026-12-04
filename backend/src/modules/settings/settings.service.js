@@ -69,6 +69,9 @@ class SettingsService {
     const groceryStatus = await this.isVerticalAvailable(VERTICALS.GROCERY);
     const commerceStatus = await this.isVerticalAvailable(VERTICALS.COMMERCE);
 
+    const HomeConfig = require('./homeConfig.model');
+    const homeConfig = await HomeConfig.findOne({ key: 'default' }).lean().catch(() => null);
+
     const payload = {
       verticals: {
         [VERTICALS.FOOD]: {
@@ -87,7 +90,28 @@ class SettingsService {
           message: commerceStatus.message,
         },
       },
-      supportPhone: '+91 99999 99999',
+      supportPhone: homeConfig?.companyInfo?.phone || '+91 99999 99999',
+      companyInfo: homeConfig?.companyInfo || {
+        brandName: 'vendra',
+        email: 'concierge@vendra.io',
+        phone: '+91 99999 99999',
+        address: 'Vendra Technologies Pvt Ltd, One Horizon Center, Golf Course Rd, DLF Phase 5, Gurugram, 122002',
+        socials: {
+          instagram: 'https://instagram.com',
+          linkedin: 'https://linkedin.com',
+          twitter: 'https://x.com',
+        },
+        legal: {
+          termsUrl: '/terms',
+          privacyUrl: '/privacy',
+        },
+        trustBadges: {
+          deliveryText: 'Free Express Delivery',
+          warrantyText: '100% Genuine Guaranteed',
+          partnerNotice: 'We work in close partnership with verified independent creators and certified global suppliers.',
+        },
+      },
+      valueProps: homeConfig?.valueProps || [],
       minAppVersion: '1.0.0',
       maintenance: false,
     };

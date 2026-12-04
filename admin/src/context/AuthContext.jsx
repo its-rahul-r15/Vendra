@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { apiClient } from '../services/api';
+import { api, apiClient } from '../services/api';
+import { signInWithGoogle, signOutFirebase } from '../lib/firebase';
 
 const AuthContext = createContext(null);
 
@@ -32,12 +33,26 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const lastActivityRef = useRef(Date.now());
 
-  const logout = useCallback(() => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('vendra_admin_token');
-    localStorage.removeItem('vendra_admin_user');
-    delete apiClient.defaults.headers.common['Authorization'];
+  const logout = useCallback(async () => {
+    const currentToken = localStorage.getItem('vendra_admin_token');
+    try {
+      await apiClient.post('/auth/logout', {}, currentToken
+        ? { headers: { Authorization: `Bearer ${currentToken}` } }
+        : undefined);
+    } catch {
+      // Local logout must complete if the API is unavailable.
+    } finally {
+      try {
+        await signOutFirebase();
+      } catch (error) {
+        console.warn('Firebase sign-out failed; clearing the local Admin session.', error);
+      }
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem('vendra_admin_token');
+      localStorage.removeItem('vendra_admin_user');
+      delete apiClient.defaults.headers.common['Authorization'];
+    }
   }, []);
 
   // Update Axios headers whenever token changes
@@ -86,48 +101,47 @@ export const AuthProvider = ({ children }) => {
     };
   }, [token, logout]);
 
-  const login = async (identifier, password) => {
+  const loginWithGoogle = async () => {
     setLoading(true);
     try {
-      const payload = { password };
-      if (identifier.includes('@')) {
-        payload.email = identifier.trim();
-      } else {
-        payload.phone = identifier.trim();
-      }
+      const idToken = await signInWithGoogle();
+      const authData = await api.loginWithGoogle({ idToken });
+      const receivedUser = authData?.user;
+      const receivedToken = authData?.accessToken || authData?.token;
 
-      const res = await apiClient.post('/auth/login', payload);
-      if (res.data?.data) {
-        const receivedUser = res.data.data.user;
-        const receivedToken = res.data.data.accessToken || res.data.data.token;
-
-        // Security check: Only verified admin roles permitted
-        const role = (receivedUser.role || '').toLowerCase();
-        if (!ADMIN_ROLES.includes(role)) {
-          logout();
-          return {
-            success: false,
-            message: 'Access Denied: You do not have administrative privileges for this panel.',
-          };
+      const role = (receivedUser?.role || '').toLowerCase();
+      if (!receivedUser || !receivedToken || !ADMIN_ROLES.includes(role)) {
+        if (receivedToken) {
+          try {
+            await apiClient.post('/auth/logout', {}, {
+              headers: { Authorization: `Bearer ${receivedToken}` },
+            });
+          } catch {
+            // The account is still denied access to the Admin panel.
+          }
         }
-
-        // Synchronously save token to localStorage and axios defaults
-        localStorage.setItem('vendra_admin_token', receivedToken);
-        localStorage.setItem('vendra_admin_user', JSON.stringify(receivedUser));
-        apiClient.defaults.headers.common['Authorization'] = `Bearer ${receivedToken}`;
-
-        setUser(receivedUser);
-        setToken(receivedToken);
-        lastActivityRef.current = Date.now();
-        return { success: true };
+        await signOutFirebase();
+        return {
+          success: false,
+          message: 'Access denied. This Google account does not have Admin privileges.',
+        };
       }
-      return { success: false, message: 'Invalid response received from authentication server.' };
+
+      localStorage.setItem('vendra_admin_token', receivedToken);
+      localStorage.setItem('vendra_admin_user', JSON.stringify(receivedUser));
+      apiClient.defaults.headers.common['Authorization'] = `Bearer ${receivedToken}`;
+      setUser(receivedUser);
+      setToken(receivedToken);
+      lastActivityRef.current = Date.now();
+      return { success: true };
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Invalid credentials or server offline';
-      return {
-        success: false,
-        message: msg,
-      };
+      try {
+        await signOutFirebase();
+      } catch (signOutError) {
+        console.warn('Firebase sign-out after failed Admin login failed.', signOutError);
+      }
+      const msg = err.response?.data?.message || err.message || 'Google sign-in could not be completed.';
+      return { success: false, message: msg };
     } finally {
       setLoading(false);
     }
@@ -140,7 +154,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         token,
-        login,
+        loginWithGoogle,
         logout,
         loading,
         isAuthenticated: !!token && isAdmin,

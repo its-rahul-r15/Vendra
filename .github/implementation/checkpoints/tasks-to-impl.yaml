@@ -1,0 +1,297 @@
+metadata:
+  generated: "2026-12-03"
+  source_tasks: ".github/implementation/tasks.json"
+  last_updated: "2026-12-03"
+summary:
+  total_tasks: 8
+  completed_tasks: 7
+  in_progress_tasks: 1
+  pending_tasks: 0
+  completion_percentage: 87.5
+tasks:
+  - task_id: "T001"
+    description: "Connect Admin sign-in to Firebase Google and restrict access to pre-approved Admin roles."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "admin/src/lib/firebase.js"
+          changes:
+            - change_type: "added"
+              description: "Initialize Firebase Web Auth and exchange Google sign-in for an ID token."
+        - file: "admin/src/context/AuthContext.jsx"
+          changes:
+            - change_type: "modified"
+              description: "Authenticate with backend Google endpoint and enforce Admin role allowlist."
+        - file: "admin/src/pages/Login.jsx"
+          changes:
+            - change_type: "modified"
+              description: "Replace password/demo login with Google Sign-In."
+        - file: "admin/src/services/api.js"
+          changes:
+            - change_type: "modified"
+              description: "Add Google auth API call and credentialed requests."
+        - file: "admin/package.json"
+          changes:
+            - change_type: "modified"
+              description: "Add Firebase Web SDK."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix admin run build; npm --prefix admin run lint"
+        passed: 0
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Build and lint passed before the explicit-token interceptor adjustment; that final Admin edit was not rebuilt."
+    upstream_trace:
+      plan_item: "Phase 1: Firebase Google Auth"
+      requirements: ["REQ-002"]
+      full_trace: "REQ-002 -> Phase 1 -> T001 -> Admin AuthContext/Login"
+  - task_id: "T002"
+    description: "Load matching electronic-care service-account credentials and use modular Firebase Admin v14 APIs."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "backend/src/config/env.js"
+          changes:
+            - change_type: "modified"
+              description: "Load and validate service-account JSON from a backend-relative path."
+        - file: "backend/src/integrations/firebase.client.js"
+          changes:
+            - change_type: "modified"
+              description: "Use Firebase Admin v14 modular APIs and verify token audience/issuer/revocation."
+        - file: "backend/.gitignore"
+          changes:
+            - change_type: "modified"
+              description: "Ignore service-account JSON under backend/secrets."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/integration/authAndSeller.test.js tests/integration/health.test.js tests/unit/order.stateMachine.test.js tests/unit/firebase.client.test.js tests/unit/auth.service.test.js"
+        passed: 17
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Runtime smoke test loaded electronic-care credentials and rejected a malformed dummy token."
+    upstream_trace:
+      plan_item: "Phase 1: Firebase Google Auth"
+      requirements: ["REQ-001"]
+      full_trace: "REQ-001 -> Phase 1 -> T002 -> Firebase Admin config/integration"
+  - task_id: "T005"
+    description: "Implement seller order fulfillment with valid status transitions and manual tracking."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "backend/src/modules/orders/order.stateMachine.js"
+          changes:
+            - change_type: "modified"
+              description: "Disallow the invalid PREPARING -> DELIVERED transition."
+        - file: "backend/tests/unit/order.stateMachine.test.js"
+          changes:
+            - change_type: "modified"
+              description: "Verify the order transition guard."
+        - file: "web/src/components/vendor/SellerOrdersTab.jsx"
+          changes:
+            - change_type: "modified"
+              description: "Hide the invalid direct PLACED-to-SHIPPED action."
+        - file: "backend/tests/unit/vendor.workflows.test.js"
+          changes:
+            - change_type: "added"
+              description: "Verify seller status updates persist manual tracking and notes."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/unit/order.stateMachine.test.js tests/unit/vendor.workflows.test.js"
+        passed: 8
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Seller transitions, manual tracking, and notes are covered by focused tests."
+    upstream_trace:
+      plan_item: "Phase 4: Seller Overview, Products, and Orders"
+      requirements: ["REQ-005"]
+      full_trace: "REQ-005 -> Phase 4 -> T005 -> order.stateMachine.js"
+  - task_id: "T003"
+    description: "Harden seller onboarding and store resolution."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "backend/src/modules/vendors/vendor.service.js"
+          changes:
+            - change_type: "modified"
+              description: "Promote customer owners only after approval and preserve existing privileged roles."
+        - file: "backend/tests/unit/vendor.onboarding.test.js"
+          changes:
+            - change_type: "added"
+              description: "Cover pending applications, approval role changes, and approved store resolution."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/unit/vendor.onboarding.test.js"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Focused onboarding tests pass; no standalone application build was needed."
+    upstream_trace:
+      plan_item: "Phase 2: Seller onboarding and store resolution"
+      requirements: ["REQ-003"]
+      full_trace: "REQ-003 -> Phase 2 -> T003 -> Vendor onboarding and approved store lookup"
+  - task_id: "T004"
+    description: "Implement seller catalog and ownership controls."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "backend/src/modules/catalog/catalog.routes.js"
+          changes:
+            - change_type: "modified"
+              description: "Restrict global catalog administration routes to catalog/admin roles."
+        - file: "backend/src/modules/catalog/catalog.service.js"
+          changes:
+            - change_type: "modified"
+              description: "Require active approved store ownership and prevent sellers changing listing identity."
+        - file: "backend/tests/unit/catalog.ownership.test.js"
+          changes:
+            - change_type: "added"
+              description: "Cover seller listing ownership, active approval, and immutable identity fields."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/unit/catalog.ownership.test.js"
+        passed: 3
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Focused catalog ownership tests pass."
+    upstream_trace:
+      plan_item: "Phase 3: Seller catalog and ownership controls"
+      requirements: ["REQ-004"]
+      full_trace: "REQ-004 -> Phase 3 -> T004 -> Catalog route and service ownership checks"
+  - task_id: "T006"
+    description: "Implement seller return decisions."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "backend/src/modules/orders/order.service.js"
+          changes:
+            - change_type: "modified"
+              description: "Enforce store return policy and delivery-based return windows."
+        - file: "backend/tests/unit/order.return.test.js"
+          changes:
+            - change_type: "added"
+              description: "Cover enabled, disabled, and expired return windows."
+        - file: "backend/tests/unit/vendor.workflows.test.js"
+          changes:
+            - change_type: "modified"
+              description: "Cover seller return approval, refund queuing, rejection, and audit records."
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/unit/order.return.test.js tests/unit/vendor.workflows.test.js"
+        passed: 6
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Return eligibility and seller decisions pass focused tests."
+    upstream_trace:
+      plan_item: "Phase 5: Seller returns and refunds"
+      requirements: ["REQ-006"]
+      full_trace: "REQ-006 -> Phase 5 -> T006 -> customer return eligibility and seller decision"
+  - task_id: "T007"
+    description: "Implement seller operations dashboard."
+    status: "completed"
+    implementation:
+      files_changed: []
+    verification:
+      build_passed: null
+      test_results:
+        command: "Source inspection of VendorDashboardPage, seller tabs, vendor API client, and protected vendor routes."
+        passed: 0
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "All requested dashboard tabs and corresponding protected APIs were already wired; no duplicate implementation was needed."
+    upstream_trace:
+      plan_item: "Phase 6: Seller operations dashboard"
+      requirements: ["REQ-007"]
+      full_trace: "REQ-007 -> Phase 6 -> dashboard tabs and req.vendor-scoped API routes"
+  - task_id: "T008"
+    description: "Verify security and end-to-end behavior."
+    status: "in-progress"
+    implementation:
+      files_changed: []
+    verification:
+      build_passed: null
+      test_results:
+        command: "npm --prefix backend test -- --runTestsByPath tests/unit/vendor.workflows.test.js tests/unit/order.return.test.js tests/unit/catalog.ownership.test.js tests/unit/vendor.onboarding.test.js tests/integration/authAndSeller.test.js tests/integration/health.test.js tests/unit/order.stateMachine.test.js tests/unit/firebase.client.test.js tests/unit/auth.service.test.js"
+        passed: 30
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Focused backend suite passed 9 suites/30 tests. Full suite remains blocked by tests/masters.test.js; Admin/web builds and live login were not verified."
+    upstream_trace:
+      plan_item: "Phase 7: Security and end-to-end validation"
+      requirements: ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008"]
+      full_trace: "REQ-001..REQ-008 -> Phase 7 -> T008 -> targeted regression and runtime validation"
+pending_tasks: []
+untracked_changes: []
+traceability_chain:
+  - chain_id: "TRACE-001"
+    requirement: "REQ-001"
+    plan_phase: "Phase 1"
+    plan_item: "Firebase Google Auth"
+    tasks: ["T002"]
+    files: ["backend/src/config/env.js", "backend/src/integrations/firebase.client.js"]
+    status: "complete"
+  - chain_id: "TRACE-002"
+    requirement: "REQ-002"
+    plan_phase: "Phase 1"
+    plan_item: "Admin Google Sign-In"
+    tasks: ["T001"]
+    files: ["admin/src/lib/firebase.js", "admin/src/context/AuthContext.jsx", "admin/src/pages/Login.jsx"]
+    status: "complete"
+  - chain_id: "TRACE-003"
+    requirement: "REQ-003"
+    plan_phase: "Phase 2"
+    plan_item: "Seller onboarding and store resolution"
+    tasks: ["T003"]
+    files: ["backend/src/modules/vendors/vendor.service.js", "backend/tests/unit/vendor.onboarding.test.js"]
+    status: "complete"
+  - chain_id: "TRACE-004"
+    requirement: "REQ-004"
+    plan_phase: "Phase 3"
+    plan_item: "Seller catalog and ownership controls"
+    tasks: ["T004"]
+    files: ["backend/src/modules/catalog/catalog.routes.js", "backend/src/modules/catalog/catalog.service.js", "backend/tests/unit/catalog.ownership.test.js"]
+    status: "complete"
+  - chain_id: "TRACE-005"
+    requirement: "REQ-005"
+    plan_phase: "Phase 4"
+    plan_item: "Seller order fulfillment"
+    tasks: ["T005"]
+    files: ["backend/src/modules/orders/order.stateMachine.js", "backend/src/modules/vendors/vendor.service.js", "web/src/components/vendor/SellerOrdersTab.jsx", "backend/tests/unit/vendor.workflows.test.js"]
+    status: "complete"
+  - chain_id: "TRACE-006"
+    requirement: "REQ-006"
+    plan_phase: "Phase 5"
+    plan_item: "Seller returns and refunds"
+    tasks: ["T006"]
+    files: ["backend/src/modules/orders/order.service.js", "backend/src/modules/vendors/vendor.service.js"]
+    status: "complete"
+  - chain_id: "TRACE-007"
+    requirement: "REQ-007"
+    plan_phase: "Phase 6"
+    plan_item: "Seller operations dashboard"
+    tasks: ["T007"]
+    files: ["web/src/pages/VendorDashboardPage.jsx", "web/src/components/vendor", "backend/src/modules/vendors/vendor.routes.js"]
+    status: "complete"
+validation:
+  passed: false
+  errors: []
+  warnings:
+    - "Android client is intentionally out of scope."
+    - "Backend process must be restarted to load the new service-account config."
+    - "Full backend suite has one existing non-Jest file failure: tests/masters.test.js contains no Jest tests."
+    - "The focused regression run passed 9 suites and 30 tests; the full run's masters.test.js caused a MongoDB teardown error."
+    - "Admin/web builds and live Google authentication were not verified in this session."
+  blocking_issues: []

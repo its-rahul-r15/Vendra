@@ -53,8 +53,6 @@ async function boot() {
       });
     });
 
-    bootWorkers();
-
     process.on('SIGTERM', () => gracefulShutdown('SIGTERM', server));
     process.on('SIGINT', () => gracefulShutdown('SIGINT', server));
 
@@ -66,25 +64,8 @@ async function boot() {
   }
 }
 
-function bootWorkers() {
-  const redis = require('./config/redis');
-  if (redis._isMock) {
-    logger.warn('[Workers] Redis is running in mock mode. Background workers will NOT be started.');
-    return;
-  }
-
-  try {
-    require('./jobs/notification.worker');
-    require('./jobs/analytics.worker');
-    require('./jobs/couponExpiry.worker');
-    require('./jobs/email.worker');
-    require('./jobs/sms.worker');
-    require('./jobs/payoutReconciliation.worker');
-    logger.info('[Workers] All BullMQ workers booted');
-  } catch (err) {
-    logger.error('[Workers] Failed to start workers', { error: err.message });
-  }
-}
+// Workers are disabled (no Redis). Re-enable when Redis is added back.
+// function bootWorkers() { ... }
 
 async function gracefulShutdown(signal, server) {
   logger.info(`[Shutdown] ${signal} received — graceful shutdown starting...`);

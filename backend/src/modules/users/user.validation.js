@@ -4,7 +4,6 @@ const { z } = require('zod');
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
-  email: z.string().trim().email().optional(),
   avatar: z.string().url().optional(),
   fcmToken: z.string().optional(),
 });

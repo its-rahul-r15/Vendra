@@ -1,7 +1,7 @@
 'use strict';
 
 const User = require('./user.model');
-const { uploadImage, deleteImage } = require('../../integrations/cloudinary.client');
+const { uploadImage, deleteImage } = require('../../integrations/r2.client');
 const { NotFoundError, BusinessError } = require('../../common/errors');
 const ERROR_CODES = require('../../common/constants/errorCodes');
 
@@ -12,7 +12,8 @@ async function getProfile(userId) {
 }
 
 async function updateProfile(userId, updates) {
-  const allowedFields = ['name', 'email'];
+  // Email is verified by Firebase Google Auth and cannot be changed arbitrarily here
+  const allowedFields = ['name'];
   const safeUpdates = {};
   for (const field of allowedFields) {
     if (updates[field] !== undefined) safeUpdates[field] = updates[field];
@@ -32,8 +33,8 @@ async function updateAvatar(userId, imageBuffer) {
   if (!user) throw new NotFoundError('User not found');
 
   if (user.avatar) {
-    const publicId = user.avatar.split('/').slice(-2).join('/').split('.')[0];
-    await deleteImage(publicId);
+    // Pass the full URL — r2.client will extract the key
+    await deleteImage(user.avatar);
   }
 
   const { url } = await uploadImage(imageBuffer, { folder: 'ftafat/users/avatars' });
@@ -109,12 +110,16 @@ async function deleteProfile(userId) {
   if (!user) throw new NotFoundError('User not found');
 
   user.isActive = false;
-  // Can also clear phone/email or append a deleted timestamp to allow re-registration
-  user.phone = `${user.phone}_deleted_${Date.now()}`;
-  if (user.email) {
-    user.email = `${user.email}_deleted_${Date.now()}`;
+  user.refreshTokenHash = null;
+  user.googleId = undefined;
+  user.firebaseUid = undefined;
+  if (user.phone) {
+    user.phone = undefined;
   }
-  await user.save();
+  if (user.email) {
+    user.email = `deleted_${Date.now()}_${user.email}`;
+  }
+  await user.save({ validateBeforeSave: false });
   return { success: true };
 }
 

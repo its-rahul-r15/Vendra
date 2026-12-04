@@ -19,6 +19,13 @@ const settlementSchema = new mongoose.Schema(
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedAt: { type: Date },
     payoutTransactionId: { type: String },
+    payoutMethod: { type: String, enum: ['BANK_TRANSFER', 'UPI', 'RAZORPAY_ROUTE'], default: 'BANK_TRANSFER' },
+    bankSnapshot: {
+      accountName: String,
+      accountLast4: String,
+      ifsc: String,
+    },
+    notes: { type: String },
   },
   {
     timestamps: true,
@@ -26,6 +33,7 @@ const settlementSchema = new mongoose.Schema(
 );
 
 settlementSchema.index({ vendorId: 1, windowEnd: -1 });
+settlementSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
 
 const Settlement = mongoose.model('Settlement', settlementSchema);
 module.exports = Settlement;

@@ -148,7 +148,32 @@ const orderSchema = new mongoose.Schema(
     cancellationReason: { type: String },
     cancellationReasonId: { type: mongoose.Schema.Types.ObjectId, ref: 'CancellationReason' },
     specialInstructions: { type: String, maxlength: 300 },
+    sellerNotes: { type: String, maxlength: 500 },
     version: { type: Number, default: 1 },
+
+    shipping: {
+      carrier: { type: String, trim: true },
+      trackingNumber: { type: String, trim: true },
+      trackingUrl: { type: String, trim: true },
+      shippedAt: { type: Date },
+      deliveredAt: { type: Date },
+    },
+
+    returnRequest: {
+      status: {
+        type: String,
+        enum: ['NONE', 'REQUESTED', 'APPROVED', 'REJECTED', 'COMPLETED'],
+        default: 'NONE',
+        index: true,
+      },
+      reason: { type: String, trim: true },
+      notes: { type: String, trim: true },
+      images: [{ type: String }],
+      requestedAt: { type: Date },
+      reviewedAt: { type: Date },
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      rejectionReason: { type: String, trim: true },
+    },
 
     // 4. Invoice Track (NEW)
     invoice: {
@@ -218,6 +243,7 @@ orderSchema.index({ 'invoice.status': 1, createdAt: -1 });
 orderSchema.index({ 'invoice.invoiceNumber': 1 });
 orderSchema.index({ 'refund.status': 1, createdAt: -1 });
 orderSchema.index({ 'refund.transactionId': 1 });
+orderSchema.index({ vendorId: 1, 'returnRequest.status': 1, createdAt: -1 });
 
 const Order = mongoose.model('Order', orderSchema);
 module.exports = Order;

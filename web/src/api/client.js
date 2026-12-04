@@ -53,9 +53,10 @@ api.interceptors.response.use(
       status !== 401 ||
       !original ||
       original._retry ||
-      url.includes('/auth/login') ||
-      url.includes('/auth/otp') ||
-      url.includes('/auth/refresh')
+      url.includes('/auth/google') ||
+      url.includes('/auth/firebase-login') ||
+      url.includes('/auth/refresh') ||
+      url.includes('/auth/logout')
     ) {
       return Promise.reject(normalizeError(error))
     }
@@ -71,11 +72,9 @@ api.interceptors.response.use(
 
     try {
       const refreshToken = getRefreshToken()
-      if (!refreshToken) throw error
-
       const { data } = await axios.post(
         `${config.apiUrl}/auth/refresh`,
-        { refreshToken },
+        refreshToken ? { refreshToken } : {},
         { withCredentials: true },
       )
       const payload = data?.data || {}

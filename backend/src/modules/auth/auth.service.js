@@ -1,24 +1,18 @@
 'use strict';
 
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { randomUUID } = require('crypto');
-const uuidv4 = randomUUID;
 const User = require('../users/user.model');
-const otpService = require('./otp.service');
 const env = require('../../config/env');
 const { hashToken } = require('../../common/utils/hashToken');
+const { verifyFirebaseToken } = require('../../integrations/firebase.client');
 const {
-  ConflictError,
   UnauthorizedError,
-  NotFoundError,
   BusinessError,
 } = require('../../common/errors');
 const ERROR_CODES = require('../../common/constants/errorCodes');
 const { ROLES } = require('../../common/constants/roles');
 const logger = require('../../config/logger');
-
-const BCRYPT_COST = 12;
 
 function signAccessToken(payload) {
   return jwt.sign(payload, env.jwt.accessSecret, {
@@ -28,13 +22,13 @@ function signAccessToken(payload) {
 
 function signRefreshToken(payload) {
   return jwt.sign(
-    { ...payload, jti: uuidv4() },
+    { ...payload, jti: randomUUID() },
     env.jwt.refreshSecret,
     { expiresIn: env.jwt.refreshExpiresIn }
   );
 }
 
-async function issueTokenPair(user) {
+async function issueTokenPair(user, extra = {}) {
   const accessToken = signAccessToken({ id: user._id, role: user.role });
   const refreshToken = signRefreshToken({ id: user._id });
 
@@ -44,121 +38,134 @@ async function issueTokenPair(user) {
   return {
     accessToken,
     refreshToken,
+    ...extra,
     user: {
       _id: user._id,
       name: user.name,
       phone: user.phone,
       email: user.email,
+      avatar: user.avatar,
       role: user.role,
       addresses: user.addresses,
       isVerified: user.isVerified,
+      restaurantId: user.restaurantId,
     },
   };
 }
 
-async function register({ name, phone, email, password, role = ROLES.CUSTOMER }) {
-  const existing = await User.findOne({ $or: [{ phone }, ...(email ? [{ email }] : [])] });
-  if (existing) {
-    const field = existing.phone === phone ? 'phone' : 'email';
-    throw new ConflictError(`User with this ${field} already exists`, ERROR_CODES.ALREADY_EXISTS);
+async function loginWithGoogle(payload = {}) {
+  const { idToken } = payload;
+  if (!idToken) {
+    throw new UnauthorizedError('Google authentication token is required', ERROR_CODES.TOKEN_INVALID);
   }
 
-  const passwordHash = password ? await bcrypt.hash(password, BCRYPT_COST) : undefined;
-
-  const user = await User.create({
-    name,
-    phone,
-    email,
-    passwordHash,
-    role,
-    isVerified: false,
-  });
-
-  return user;
-}
-
-async function loginWithPassword({ phone, email, password }) {
-  const query = {};
-  if (phone) query.phone = phone;
-  else if (email) query.email = email;
-
-  const user = await User.findOne(query).select('+passwordHash');
-
-  if (!user || !user.passwordHash) {
-    throw new UnauthorizedError('Invalid credentials', ERROR_CODES.INVALID_CREDENTIALS);
+  let decoded;
+  try {
+    decoded = await verifyFirebaseToken(idToken);
+  } catch (error) {
+    logger.warn('[Auth] Firebase Google token verification failed', { error: error.message });
+    throw new UnauthorizedError('Invalid or expired Google authentication token', ERROR_CODES.TOKEN_INVALID);
   }
 
-  if (!user.isActive) {
-    throw new BusinessError('Account is deactivated. Please contact support.', ERROR_CODES.ACCOUNT_INACTIVE);
+  if (decoded.firebase?.sign_in_provider !== 'google.com' || decoded.email_verified !== true) {
+    throw new UnauthorizedError('A verified Google account is required to sign in', ERROR_CODES.TOKEN_INVALID);
   }
 
-  const isMatch = await bcrypt.compare(password, user.passwordHash);
-  if (!isMatch) {
-    throw new UnauthorizedError('Invalid credentials', ERROR_CODES.INVALID_CREDENTIALS);
+  const verifiedEmail = decoded.email ? String(decoded.email).trim().toLowerCase() : '';
+  const verifiedName = decoded.name ? String(decoded.name).trim() : '';
+  const verifiedAvatar = decoded.picture || decoded.firebase?.identities?.['google.com']?.photoURL;
+  const verifiedGoogleId = decoded.firebase?.identities?.['google.com']?.[0] || decoded.uid;
+  const verifiedFirebaseUid = decoded.uid;
+
+  if (!verifiedEmail || !verifiedGoogleId) {
+    throw new UnauthorizedError('Google account email could not be verified', ERROR_CODES.TOKEN_INVALID);
   }
 
-  return issueTokenPair(user);
-}
+  const queryOr = [{ googleId: verifiedGoogleId }, { email: verifiedEmail }];
+  if (verifiedFirebaseUid) {
+    queryOr.push({ firebaseUid: verifiedFirebaseUid });
+  }
 
-async function sendOtp(phone) {
-  let user = await User.findOne({ phone });
-  const isNewUser = !user;
+  let user = await User.findOne({ $or: queryOr });
+  let isNewUser = false;
 
-  if (isNewUser) {
-    // Auto-register new user with phone only; name will be set in onboarding
+  if (!user) {
+    isNewUser = true;
     user = await User.create({
-      name: 'Vendra User',
-      phone,
+      name: verifiedName || verifiedEmail.split('@')[0] || 'Vendra User',
+      email: verifiedEmail,
+      avatar: verifiedAvatar,
+      googleId: verifiedGoogleId,
+      firebaseUid: verifiedFirebaseUid,
+      authProvider: 'google',
+      isVerified: true,
+      isActive: true,
       role: ROLES.CUSTOMER,
-      isVerified: false,
-      authProvider: 'phone',
     });
-    logger.info('[Auth] New user auto-registered via OTP', { phone });
+    logger.info('[Auth] New customer created via Firebase Google login', { userId: String(user._id) });
+  } else {
+    if (!user.isActive) {
+      throw new BusinessError('Account is deactivated. Please contact support.', ERROR_CODES.ACCOUNT_INACTIVE, 403);
+    }
+
+    let hasChanges = false;
+    if (!user.googleId && verifiedGoogleId) {
+      user.googleId = verifiedGoogleId;
+      hasChanges = true;
+    }
+    if (!user.firebaseUid && verifiedFirebaseUid) {
+      user.firebaseUid = verifiedFirebaseUid;
+      hasChanges = true;
+    }
+    if (!user.avatar && verifiedAvatar) {
+      user.avatar = verifiedAvatar;
+      hasChanges = true;
+    }
+    if (!user.email && verifiedEmail) {
+      user.email = verifiedEmail;
+      hasChanges = true;
+    }
+    if ((!user.name || user.name === 'Vendra User') && verifiedName) {
+      user.name = verifiedName;
+      hasChanges = true;
+    }
+    if (!user.isVerified) {
+      user.isVerified = true;
+      hasChanges = true;
+    }
+    if (user.authProvider !== 'google') {
+      user.authProvider = 'google';
+      hasChanges = true;
+    }
+    if (hasChanges) {
+      await user.save();
+    }
   }
 
-  const otp = await otpService.generateAndStoreOtp(phone);
-
-  if (!env.node.isProduction) {
-    return { otp, isNewUser };
-  }
-
-  return { isNewUser };
-}
-
-async function verifyOtpAndLogin({ phone, otp }) {
-  await otpService.verifyOtp(phone, otp);
-
-  const user = await User.findOne({ phone });
-  if (!user) throw new NotFoundError('User not found');
-
-  if (!user.isActive) {
-    throw new BusinessError('Account is deactivated.', ERROR_CODES.ACCOUNT_INACTIVE);
-  }
-
-  const isNewUser = !user.isVerified;
-
-  if (!user.isVerified) {
-    user.isVerified = true;
-    await user.save();
-  }
-
-  const tokenData = await issueTokenPair(user);
-  return { ...tokenData, isNewUser };
+  return issueTokenPair(user, { isNewUser });
 }
 
 async function refreshAccessToken(incomingRefreshToken) {
+  if (!incomingRefreshToken) {
+    throw new UnauthorizedError('Refresh token missing', ERROR_CODES.UNAUTHORIZED);
+  }
+
   let decoded;
   try {
     decoded = jwt.verify(incomingRefreshToken, env.jwt.refreshSecret);
   } catch (err) {
-    throw new UnauthorizedError(
-      err.name === 'TokenExpiredError' ? 'Refresh token has expired' : 'Invalid refresh token',
-      err.name === 'TokenExpiredError' ? ERROR_CODES.TOKEN_EXPIRED : ERROR_CODES.TOKEN_INVALID
-    );
+    const code = err.name === 'TokenExpiredError' ? ERROR_CODES.TOKEN_EXPIRED : ERROR_CODES.TOKEN_INVALID;
+    throw new UnauthorizedError('Invalid or expired refresh token', code);
   }
 
   const user = await User.findById(decoded.id).select('+refreshTokenHash');
   if (!user) throw new UnauthorizedError('User not found', ERROR_CODES.TOKEN_INVALID);
+
+  if (!user.isActive) {
+    user.refreshTokenHash = null;
+    await user.save();
+    throw new BusinessError('Account is deactivated. Please contact support.', ERROR_CODES.ACCOUNT_INACTIVE, 403);
+  }
 
   const incomingHash = hashToken(incomingRefreshToken);
 
@@ -174,91 +181,23 @@ async function refreshAccessToken(incomingRefreshToken) {
   return issueTokenPair(user);
 }
 
-async function logout(userId) {
-  await User.findByIdAndUpdate(userId, { refreshTokenHash: null });
-}
-
-const { verifyFirebaseToken } = require('../../integrations/firebase.client');
-
-async function loginWithGoogle(payload = {}) {
-  const { idToken } = payload;
-  if (!idToken) {
-    throw new UnauthorizedError('Google authentication token is required', ERROR_CODES.TOKEN_INVALID);
-  }
-
-  let decoded;
-  try {
-    decoded = await verifyFirebaseToken(idToken);
-  } catch (error) {
-    logger.warn('[Auth] Firebase Google token verification failed', { error: error.message });
-    throw new UnauthorizedError('Invalid Firebase authentication token', ERROR_CODES.TOKEN_INVALID);
-  }
-
-  if (decoded.firebase?.sign_in_provider !== 'google.com' || decoded.email_verified !== true) {
-    throw new UnauthorizedError('A verified Google sign-in is required', ERROR_CODES.TOKEN_INVALID);
-  }
-
-  const verifiedEmail = decoded.email;
-  const verifiedName = decoded.name;
-  const verifiedAvatar = decoded.picture || decoded.firebase?.identities?.['google.com']?.photoURL;
-  const verifiedGoogleId = decoded.firebase?.identities?.['google.com']?.[0] || decoded.uid;
-
-  if (!verifiedEmail || !verifiedGoogleId) {
-    throw new UnauthorizedError('Google account email could not be verified', ERROR_CODES.TOKEN_INVALID);
-  }
-
-  const queryOr = [];
-  if (verifiedGoogleId) queryOr.push({ googleId: verifiedGoogleId });
-  if (verifiedEmail) queryOr.push({ email: verifiedEmail.toLowerCase() });
-
-  let user = await User.findOne({ $or: queryOr });
-
-  if (!user) {
-    user = await User.create({
-      name: verifiedName || (verifiedEmail ? verifiedEmail.split('@')[0] : 'Vendra User'),
-      email: verifiedEmail ? verifiedEmail.toLowerCase() : undefined,
-      avatar: verifiedAvatar,
-      googleId: verifiedGoogleId,
-      authProvider: 'google',
-      isVerified: true,
-      isActive: true,
-      role: ROLES.CUSTOMER,
-    });
-  } else {
-    let hasChanges = false;
-    if (!user.googleId && verifiedGoogleId) {
-      user.googleId = verifiedGoogleId;
-      hasChanges = true;
-    }
-    if (!user.avatar && verifiedAvatar) {
-      user.avatar = verifiedAvatar;
-      hasChanges = true;
-    }
-    if (verifiedEmail && !user.email) {
-      user.email = verifiedEmail.toLowerCase();
-      hasChanges = true;
-    }
-    if (!user.isVerified) {
-      user.isVerified = true;
-      hasChanges = true;
-    }
-    if (hasChanges) {
-      await user.save();
+async function logout(userId, incomingRefreshToken = null) {
+  let targetUserId = userId;
+  if (!targetUserId && incomingRefreshToken) {
+    try {
+      const decoded = jwt.verify(incomingRefreshToken, env.jwt.refreshSecret);
+      targetUserId = decoded.id;
+    } catch {
+      // Ignore expired/invalid refresh token during logout
     }
   }
 
-  if (!user.isActive) {
-    throw new BusinessError('Account is deactivated. Please contact support.', ERROR_CODES.ACCOUNT_INACTIVE);
+  if (targetUserId) {
+    await User.findByIdAndUpdate(targetUserId, { refreshTokenHash: null });
   }
-
-  return issueTokenPair(user);
 }
 
 module.exports = {
-  register,
-  loginWithPassword,
-  sendOtp,
-  verifyOtpAndLogin,
   refreshAccessToken,
   logout,
   loginWithGoogle,

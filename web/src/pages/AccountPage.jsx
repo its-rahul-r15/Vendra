@@ -33,6 +33,7 @@ export function AccountPage() {
   const logout = useAuthStore((s) => s.logout)
   const setUser = useAuthStore((s) => s.setUser)
   const vendorStatus = useAuthStore((s) => s.vendorStatus)
+  const checkVendorStatus = useAuthStore((s) => s.checkVendorStatus)
   const toast = useUiStore((s) => s.toast)
   const navigate = useNavigate()
 
@@ -57,6 +58,10 @@ export function AccountPage() {
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(false)
+
+  useEffect(() => {
+    if (user) checkVendorStatus().catch(() => {})
+  }, [user, checkVendorStatus])
 
   useEffect(() => {
     if (!user) return

@@ -51,6 +51,11 @@ async function cancelOrder(req, res) {
   success(res, { order }, 'Order cancelled successfully');
 }
 
+async function requestReturn(req, res) {
+  const order = await orderService.requestReturn(req.params.id, req.body, req.user);
+  success(res, { order }, 'Return request submitted');
+}
+
 module.exports = {
   placeOrder,
   getOrder,
@@ -58,5 +63,6 @@ module.exports = {
   getRestaurantOrders,
   updateStatus,
   cancelOrder,
+  requestReturn,
   getCurrentFees,
 };
