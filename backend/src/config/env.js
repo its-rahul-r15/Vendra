@@ -23,10 +23,40 @@ function validateEnv() {
 
 validateEnv();
 
+function tryReadServiceAccountFile(filePath) {
+  try {
+    const serviceAccount = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (serviceAccount.project_id && serviceAccount.private_key && serviceAccount.client_email) {
+      return serviceAccount;
+    }
+    console.warn(`[Config] Firebase service-account file at ${filePath} is missing required fields.`);
+    return null;
+  } catch (err) {
+    console.warn(`[Config] Unable to parse Firebase service-account file at ${filePath}: ${err.message}`);
+    return null;
+  }
+}
+
+function findRenderSecretServiceAccount() {
+  const secretsDir = '/etc/secrets';
+  if (!fs.existsSync(secretsDir)) return null;
+  try {
+    const files = fs.readdirSync(secretsDir).filter((f) => f.endsWith('.json'));
+    for (const file of files) {
+      const parsed = tryReadServiceAccountFile(path.join(secretsDir, file));
+      if (parsed) return parsed;
+    }
+  } catch (err) {
+    console.warn('[Config] Unable to scan /etc/secrets for Firebase JSON:', err.message);
+  }
+  return null;
+}
+
 function loadFirebaseServiceAccount() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     try {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim().replace(/^['"]|['"]$/g, '');
+      const parsed = JSON.parse(raw);
       if (parsed.project_id && parsed.private_key && parsed.client_email) {
         return parsed;
       }
@@ -36,37 +66,28 @@ function loadFirebaseServiceAccount() {
   }
 
   const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
-  if (!serviceAccountPath) return null;
+  if (serviceAccountPath) {
+    const resolvedPath = path.isAbsolute(serviceAccountPath)
+      ? serviceAccountPath
+      : path.resolve(__dirname, '../..', serviceAccountPath);
 
-  const resolvedPath = path.isAbsolute(serviceAccountPath)
-    ? serviceAccountPath
-    : path.resolve(__dirname, '../..', serviceAccountPath);
+    const renderSecretPath = path.join('/etc/secrets', path.basename(serviceAccountPath));
+    const targetPath = fs.existsSync(resolvedPath)
+      ? resolvedPath
+      : fs.existsSync(renderSecretPath)
+      ? renderSecretPath
+      : null;
 
-  const renderSecretPath = path.join('/etc/secrets', path.basename(serviceAccountPath));
-  const targetPath = fs.existsSync(resolvedPath)
-    ? resolvedPath
-    : fs.existsSync(renderSecretPath)
-    ? renderSecretPath
-    : null;
-
-  if (!targetPath) {
-    console.warn(
-      `[Config] Firebase service-account file not found at ${resolvedPath}; falling back to FIREBASE_PROJECT_ID/PRIVATE_KEY/CLIENT_EMAIL env vars.`
-    );
-    return null;
-  }
-
-  try {
-    const serviceAccount = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
-    if (serviceAccount.project_id && serviceAccount.private_key && serviceAccount.client_email) {
-      return serviceAccount;
+    if (targetPath) {
+      return tryReadServiceAccountFile(targetPath);
     }
-    console.warn('[Config] Firebase service-account file is missing required fields.');
-    return null;
-  } catch (err) {
-    console.warn(`[Config] Unable to parse Firebase service-account file at ${resolvedPath}: ${err.message}`);
-    return null;
+
+    console.warn(
+      `[Config] Firebase service-account file not found at ${resolvedPath}; checking /etc/secrets and FIREBASE_* env vars.`
+    );
   }
+
+  return findRenderSecretServiceAccount();
 }
 
 const firebaseServiceAccount = loadFirebaseServiceAccount();
@@ -115,7 +136,7 @@ const env = {
     privateKey: (firebaseServiceAccount
       ? firebaseServiceAccount.private_key
       : (process.env.FIREBASE_PRIVATE_KEY || '')
-    ).replace(/^["']|["']$/g, '').replace(/\\n/g, '\n'),
+    ).trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n'),
     clientEmail: (firebaseServiceAccount
       ? firebaseServiceAccount.client_email
       : (process.env.FIREBASE_CLIENT_EMAIL || '')
@@ -129,5 +150,13 @@ const env = {
     apiKey: process.env.ONESIGNAL_REST_API_KEY || '',
   },
 };
+
+if (nodeEnv !== 'test') {
+  if (!env.firebase.projectId || !env.firebase.privateKey || !env.firebase.clientEmail) {
+    console.warn(
+      '[Config] Firebase Admin credentials missing! Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON, or upload the JSON to Render Secret Files).'
+    );
+  }
+}
 
 module.exports = env;

@@ -7,6 +7,7 @@ const env = require('../../config/env');
 const { hashToken } = require('../../common/utils/hashToken');
 const { verifyFirebaseToken } = require('../../integrations/firebase.client');
 const {
+  AppError,
   UnauthorizedError,
   BusinessError,
 } = require('../../common/errors');
@@ -79,10 +80,10 @@ async function loginWithGoogle(payload = {}) {
       msg.includes('project id') ||
       msg.includes('service account')
     ) {
-      throw new BusinessError(
+      throw new AppError(
         'Server Google authentication is not configured properly',
-        ERROR_CODES.INTERNAL_ERROR,
-        503
+        503,
+        ERROR_CODES.INTERNAL_ERROR
       );
     }
     throw new UnauthorizedError('Invalid or expired Google authentication token', ERROR_CODES.TOKEN_INVALID);
