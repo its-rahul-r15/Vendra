@@ -284,7 +284,7 @@ export function ProductPage() {
   const ratingCount = Number(item.rating?.count || listing.rating?.count || 0)
 
   return (
-    <div className="bg-white min-h-screen pb-24 lg:pb-12">
+    <div className="bg-white min-h-screen pb-24">
       <div className="container-app py-4 sm:py-6 space-y-8">
         {/* ── 1. BREADCRUMB BAR ── */}
         <nav className="flex items-center justify-between gap-4 text-xs text-slate-500">
@@ -375,65 +375,6 @@ export function ProductPage() {
                   </div>
                 ) : null}
               </div>
-            </div>
-
-            {/* Primary CTA Buttons (Visible on both Mobile & Desktop) */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
-              {available ? (
-                quantity > 0 ? (
-                  <div className="flex h-12 sm:h-13 items-center justify-between rounded-xl bg-amber-50 px-2.5 sm:px-3">
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(id, quantity - 1)}
-                      className="grid size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus className="size-4" />
-                    </button>
-                    <Link
-                      to="/cart"
-                      className="text-xs font-extrabold text-slate-900 hover:text-[#2874f0] truncate px-1"
-                    >
-                      {quantity} in Bag
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(id, quantity + 1)}
-                      className="grid size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
-                      aria-label="Increase quantity"
-                    >
-                      <Plus className="size-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleAddToBag}
-                    className="h-12 sm:h-13 rounded-xl bg-[#ff9f00] hover:bg-[#f39600] text-white font-extrabold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-[0.99] cursor-pointer"
-                  >
-                    <ShoppingBag className="size-4 sm:size-4.5" />
-                    <span>Add to Bag</span>
-                  </button>
-                )
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="h-12 sm:h-13 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs sm:text-sm uppercase tracking-wide cursor-not-allowed"
-                >
-                  Out of Stock
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={!available || buyingNow}
-                onClick={handleBuyNow}
-                className="h-12 sm:h-13 rounded-xl bg-[#fb641b] hover:bg-[#e55612] disabled:bg-slate-200 text-white font-extrabold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed"
-              >
-                <Zap className="size-4 sm:size-4.5 fill-current" />
-                <span>{buyingNow ? 'Redirecting...' : 'Buy Now'}</span>
-              </button>
             </div>
           </div>
 
@@ -711,60 +652,90 @@ export function ProductPage() {
         ) : null}
       </div>
 
-      {/* ── MOBILE STICKY BOTTOM BAR (ADD TO BAG & BUY NOW) ── */}
-      <div className="fixed bottom-0 inset-x-0 z-50 sm:hidden bg-white border-t border-slate-200 px-3 py-2.5 safe-area-bottom grid grid-cols-2 gap-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-        {available ? (
-          quantity > 0 ? (
-            <div className="flex h-11 items-center justify-between rounded-xl bg-amber-50 px-2">
-              <button
-                type="button"
-                onClick={() => setQuantity(id, quantity - 1)}
-                className="grid size-7 place-items-center rounded-md bg-white text-slate-900"
-                aria-label="Decrease"
-              >
-                <Minus className="size-3.5" />
-              </button>
-              <Link to="/cart" className="text-xs font-extrabold text-slate-900">
-                {quantity} in Bag
-              </Link>
-              <button
-                type="button"
-                onClick={() => setQuantity(id, quantity + 1)}
-                className="grid size-7 place-items-center rounded-md bg-white text-slate-900"
-                aria-label="Increase"
-              >
-                <Plus className="size-3.5" />
-              </button>
+      {/* ── STICKY BOTTOM BAR (ADD TO BAG & BUY NOW) ── */}
+      <div className="fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 safe-area-bottom shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+        <div className="container-app px-0 flex items-center justify-between gap-4">
+          <div className="hidden sm:flex items-center gap-3 min-w-0">
+            <img
+              src={resolveImage(galleryImages[0], item.name)}
+              alt={item.name}
+              className="size-11 rounded-lg object-contain bg-slate-50 p-1 shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 truncate max-w-xs lg:max-w-md">
+                {item.name}
+              </p>
+              <div className="flex items-baseline gap-2">
+                <span className="text-base font-black text-slate-900">
+                  {formatINRFromPaise(activePricePaise)}
+                </span>
+                {activeMrpPaise > activePricePaise ? (
+                  <span className="text-xs text-slate-400 line-through font-semibold">
+                    {formatINRFromPaise(activeMrpPaise)}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          ) : (
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full sm:w-auto sm:min-w-[340px] lg:min-w-[380px]">
+            {available ? (
+              quantity > 0 ? (
+                <div className="flex h-11 sm:h-12 items-center justify-between rounded-xl bg-amber-50 px-2 sm:px-3">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(id, quantity - 1)}
+                    className="grid size-7 sm:size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
+                    aria-label="Decrease"
+                  >
+                    <Minus className="size-3.5 sm:size-4" />
+                  </button>
+                  <Link
+                    to="/cart"
+                    className="text-xs font-extrabold text-slate-900 hover:text-[#2874f0] truncate px-1"
+                  >
+                    {quantity} in Bag
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(id, quantity + 1)}
+                    className="grid size-7 sm:size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
+                    aria-label="Increase"
+                  >
+                    <Plus className="size-3.5 sm:size-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAddToBag}
+                  className="h-11 sm:h-12 rounded-xl bg-[#ff9f00] hover:bg-[#f39600] text-white font-extrabold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-[0.99] cursor-pointer"
+                >
+                  <ShoppingBag className="size-4" />
+                  <span>Add to Bag</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="h-11 sm:h-12 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs sm:text-sm uppercase cursor-not-allowed"
+              >
+                Out of Stock
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleAddToBag}
-              className="h-11 rounded-xl bg-[#ff9f00] text-white font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5"
+              disabled={!available || buyingNow}
+              onClick={handleBuyNow}
+              className="h-11 sm:h-12 rounded-xl bg-[#fb641b] hover:bg-[#e55612] disabled:bg-slate-200 text-white font-extrabold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 transition active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed"
             >
-              <ShoppingBag className="size-4" />
-              <span>Add to Bag</span>
+              <Zap className="size-4 fill-current" />
+              <span>{buyingNow ? 'Going...' : 'Buy Now'}</span>
             </button>
-          )
-        ) : (
-          <button
-            type="button"
-            disabled
-            className="h-11 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs uppercase"
-          >
-            Out of Stock
-          </button>
-        )}
-
-        <button
-          type="button"
-          disabled={!available || buyingNow}
-          onClick={handleBuyNow}
-          className="h-11 rounded-xl bg-[#fb641b] disabled:bg-slate-200 text-white font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5"
-        >
-          <Zap className="size-4 fill-current" />
-          <span>{buyingNow ? 'Going...' : 'Buy Now'}</span>
-        </button>
+          </div>
+        </div>
       </div>
     </div>
   )

@@ -6,8 +6,10 @@ import { Toaster } from '@/components/ui/Toaster'
 
 export function AppLayout() {
   const { pathname } = useLocation()
-  const hideDock = pathname.startsWith('/cart') || pathname.startsWith('/checkout')
-  const isProductPage = pathname.startsWith('/products/')
+  const hideDock =
+    pathname.startsWith('/cart') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/products/')
 
   return (
     <div className="flex min-h-dvh flex-col bg-white text-[#111827]">
@@ -16,11 +18,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <Footer />
-      {!hideDock ? (
-        <div className={isProductPage ? 'hidden sm:block' : ''}>
-          <CartDock />
-        </div>
-      ) : null}
+      {!hideDock ? <CartDock /> : null}
       <Toaster />
     </div>
   )

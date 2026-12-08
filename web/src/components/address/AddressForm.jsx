@@ -91,7 +91,7 @@ export function AddressForm({
     <form onSubmit={handleSubmit} className="space-y-3.5">
       <div>
         <label className="text-xs font-bold text-slate-800">Address Type</label>
-        <div className="mt-1.5 flex gap-2">
+        <div className="mt-1.5 flex flex-wrap gap-2">
           {LABELS.map((l) => (
             <button
               key={l}
@@ -235,7 +235,7 @@ export function AddressForm({
         />
       </div>
 
-      <div className="pt-2 flex gap-2.5">
+      <div className="pt-2 flex flex-col-reverse sm:flex-row gap-2.5">
         {onCancel ? (
           <button
             type="button"
