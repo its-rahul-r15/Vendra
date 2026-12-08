@@ -64,12 +64,20 @@ async function loginWithGoogle(payload = {}) {
     decoded = await verifyFirebaseToken(idToken);
   } catch (error) {
     logger.warn('[Auth] Firebase Google token verification failed', { error: error.message });
-    const msg = String(error?.message || '');
+    const msg = String(error?.message || '').toLowerCase();
+    const code = String(error?.code || '');
     if (
+      code.startsWith('app/') ||
+      code === 'auth/internal-error' ||
       msg.includes('not configured') ||
       msg.includes('credential') ||
-      msg.includes('PEM') ||
-      msg.includes('private key')
+      msg.includes('pem') ||
+      msg.includes('private key') ||
+      msg.includes('decoder') ||
+      msg.includes('access token') ||
+      msg.includes('invalid_grant') ||
+      msg.includes('project id') ||
+      msg.includes('service account')
     ) {
       throw new BusinessError(
         'Server Google authentication is not configured properly',
