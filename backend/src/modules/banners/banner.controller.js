@@ -26,7 +26,12 @@ async function updateBanner(req, res) {
 }
 
 async function toggleBannerActive(req, res) {
-  const banner = await bannerService.updateBanner(req.params.id, { isActive: req.body.isActive });
+  let nextState = req.body?.isActive;
+  if (typeof nextState !== 'boolean') {
+    const existing = await bannerService.getBannerById(req.params.id);
+    nextState = !existing.isActive;
+  }
+  const banner = await bannerService.updateBanner(req.params.id, { isActive: nextState });
   return success(res, { banner }, `Banner ${banner.isActive ? 'activated' : 'deactivated'}`);
 }
 

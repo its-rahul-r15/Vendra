@@ -12,7 +12,6 @@ import {
   Banknote,
   Smartphone,
   Lock,
-  Sparkles,
 } from 'lucide-react'
 import { checkoutApi, ordersApi, usersApi, couponsApi, paymentsApi } from '@/api'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
@@ -20,10 +19,9 @@ import { useCartStore } from '@/stores/cart.store'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
 import { Spinner } from '@/components/ui/Spinner'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { validatePincode, validateRequired } from '@/utils/validators'
+import { AddressForm } from '@/components/address/AddressForm'
 
 // Helper to dynamically load Razorpay script
 function loadRazorpayScript() {
@@ -56,15 +54,7 @@ export function CheckoutPage() {
 
   // Address creation form
   const [showAddressForm, setShowAddressForm] = useState(false)
-  const [addressForm, setAddressForm] = useState({
-    label: 'Home',
-    line1: '',
-    line2: '',
-    city: 'New Delhi',
-    state: 'Delhi',
-    pincode: '110001',
-  })
-  const [addressErrors, setAddressErrors] = useState({})
+  const [savingAddress, setSavingAddress] = useState(false)
 
   // Coupon
   const [couponCode, setCouponCode] = useState('')
@@ -123,33 +113,11 @@ export function CheckoutPage() {
     )
   }
 
-  async function handleSaveAddress(e) {
-    e.preventDefault()
-    setAddressErrors({})
-
-    const errors = {}
-    const lineErr = validateRequired(addressForm.line1, 'Address line')
-    if (lineErr) errors.line1 = lineErr
-
-    const cityErr = validateRequired(addressForm.city, 'City')
-    if (cityErr) errors.city = cityErr
-
-    const pinErr = validatePincode(addressForm.pincode)
-    if (pinErr) errors.pincode = pinErr
-
-    if (Object.keys(errors).length > 0) {
-      setAddressErrors(errors)
-      return
-    }
-
+  async function handleSaveAddress(addressPayload) {
+    setSavingAddress(true)
     try {
       const newAddress = await usersApi.addAddress({
-        label: addressForm.label,
-        line1: addressForm.line1.trim(),
-        line2: addressForm.line2.trim(),
-        city: addressForm.city.trim(),
-        state: addressForm.state.trim(),
-        pincode: addressForm.pincode.trim(),
+        ...addressPayload,
         location: { type: 'Point', coordinates: [77.209, 28.6139] },
       })
       setAddresses((prev) => [...prev, newAddress])
@@ -158,6 +126,8 @@ export function CheckoutPage() {
       toast('Delivery address saved', 'success')
     } catch (err) {
       toast(err.message, 'error')
+    } finally {
+      setSavingAddress(false)
     }
   }
 
@@ -379,51 +349,15 @@ export function CheckoutPage() {
 
             {/* Address Creation Form */}
             {showAddressForm ? (
-              <form onSubmit={handleSaveAddress} className="mt-6 space-y-4 rounded-2xl bg-[#faf9f5] border border-[#e7e5df] p-5">
-                <h3 className="text-sm font-bold text-[#0a0a0a]">New Address Details</h3>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Label"
-                    value={addressForm.label}
-                    onChange={(e) => setAddressForm({ ...addressForm, label: e.target.value })}
-                    placeholder="Home, Office, Studio"
-                  />
-                  <Input
-                    label="Pincode"
-                    value={addressForm.pincode}
-                    onChange={(e) => setAddressForm({ ...addressForm, pincode: e.target.value })}
-                    placeholder="6-digit pincode"
-                    error={addressErrors.pincode}
-                    required
-                  />
-                </div>
-                <Input
-                  label="Street Address / Building"
-                  value={addressForm.line1}
-                  onChange={(e) => setAddressForm({ ...addressForm, line1: e.target.value })}
-                  placeholder="House/Flat No., Road, Landmark"
-                  error={addressErrors.line1}
-                  required
+              <div className="mt-6 rounded-2xl bg-slate-50/80 border border-slate-200/80 p-5 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">New Address Details</h3>
+                <AddressForm
+                  onSubmit={handleSaveAddress}
+                  onCancel={() => setShowAddressForm(false)}
+                  submitting={savingAddress}
+                  submitLabel="Save and Use Address"
                 />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input
-                    label="City"
-                    value={addressForm.city}
-                    onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
-                    error={addressErrors.city}
-                    required
-                  />
-                  <Input
-                    label="State"
-                    value={addressForm.state}
-                    onChange={(e) => setAddressForm({ ...addressForm, state: e.target.value })}
-                    required
-                  />
-                </div>
-                <Button type="submit" variant="primary" size="md">
-                  Save and Use Address
-                </Button>
-              </form>
+              </div>
             ) : null}
 
             {/* Existing Addresses List */}
@@ -456,7 +390,8 @@ export function CheckoutPage() {
                     </div>
                     <p className="mt-1 text-sm text-[#575550]">
                       {addr.line1}
-                      {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state} — {addr.pincode}
+                      {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}
+                      {addr.district ? `, ${addr.district}` : ''}, {addr.state} — {addr.pincode}
                     </p>
                   </button>
                 )

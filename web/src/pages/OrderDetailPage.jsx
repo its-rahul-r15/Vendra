@@ -97,11 +97,21 @@ export function OrderDetailPage() {
     0
   const subtotalPaise =
     order.subtotal ??
+    order.pricing?.itemsPaise ??
     order.pricing?.subtotalPaise ??
-    (order.items || []).reduce((s, i) => s + (Number(i.pricePaise) || (i.price ? i.price * 100 : 0)) * (i.quantity || 1), 0)
-  const deliveryPaise = order.deliveryFeePaise || order.fees?.deliveryFeePaise || 4000
-  const platformPaise = order.platformFeePaise || order.fees?.platformFeePaise || 1000
-  const discountPaise = order.discountAmount || order.pricing?.discountPaise || 0
+    (order.items || []).reduce((s, i) => {
+      const qty = i.quantity || 1
+      const unitPaise =
+        i.pricePaise != null
+          ? Number(i.pricePaise)
+          : i.totalPaise != null
+          ? Math.round(Number(i.totalPaise) / qty)
+          : Number(i.price || 0) * 100
+      return s + unitPaise * qty
+    }, 0)
+  const deliveryPaise = order.deliveryFeePaise ?? order.deliveryFee ?? order.pricing?.deliveryPaise ?? order.fees?.deliveryFeePaise ?? 0
+  const platformPaise = order.platformFeePaise ?? order.fees?.platformFeePaise ?? 0
+  const discountPaise = order.discountAmount ?? order.pricing?.discountPaise ?? 0
 
   async function handleCancelOrder() {
     setCancelling(true)
@@ -149,7 +159,7 @@ export function OrderDetailPage() {
         <ArrowLeft className="size-4" /> Back to Orders
       </Link>
 
-      <div className="rounded-3xl border border-[#e7e5df] bg-white p-6 sm:p-10 shadow-sm">
+      <div className="bg-white py-2">
         {/* Header Summary */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#e7e5df] pb-6">
           <div>
@@ -246,10 +256,14 @@ export function OrderDetailPage() {
 
           <div className="divide-y divide-[#e7e5df]">
             {(order.items || []).map((item, idx) => {
-              const name = item.name || item.menuItem?.name || 'Item'
+              const name = item.name || item.itemId?.name || item.menuItem?.name || 'Item'
               const qty = item.quantity || 1
-              const rawPrice = item.pricePaise || item.price || 0
-              const pricePaise = rawPrice > 1000 ? rawPrice : rawPrice * 100
+              const pricePaise =
+                item.pricePaise != null
+                  ? Number(item.pricePaise)
+                  : item.totalPaise != null
+                  ? Math.round(Number(item.totalPaise) / qty)
+                  : Number(item.price || 0) * 100
 
               return (
                 <div key={idx} className="flex items-center justify-between py-3.5">
@@ -279,7 +293,9 @@ export function OrderDetailPage() {
               {order.deliveryAddress?.line1 || order.deliveryAddress?.street || 'Customer Address'}
               {order.deliveryAddress?.line2 ? `, ${order.deliveryAddress?.line2}` : ''}
               <br />
-              {order.deliveryAddress?.city}, {order.deliveryAddress?.state} —{' '}
+              {order.deliveryAddress?.city}
+              {order.deliveryAddress?.district ? `, ${order.deliveryAddress.district}` : ''},{' '}
+              {order.deliveryAddress?.state} —{' '}
               {order.deliveryAddress?.pincode || order.deliveryAddress?.postalCode}
             </p>
           </div>

@@ -31,6 +31,7 @@ const catalogItemSchema = new mongoose.Schema(
       spiceLevel: { type: String, enum: ['none', 'mild', 'medium', 'hot'], default: 'none' },
       unit: { type: String, default: 'piece' }, // 'kg', 'g', 'l', 'ml', 'pack', 'piece'
       unitSize: { type: Number, default: 1 },
+      colors: [{ type: String, trim: true }],
       barcode: { type: String },
       shelfLifeDays: { type: Number },
     },

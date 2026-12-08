@@ -48,8 +48,8 @@ export function OrdersPage() {
       <div className="container-app py-16 animate-rise">
         <EmptyState
           title="No orders found"
-          description="You haven't placed any orders yet. Discover our curated catalog and start shopping."
-          actionLabel="Explore products"
+          description="You haven't placed any orders yet."
+          actionLabel="Browse products"
           onAction={() => (window.location.href = '/categories')}
         />
       </div>
@@ -70,13 +70,21 @@ export function OrdersPage() {
       <div className="space-y-4">
         {orders.map((order) => {
           const id = order._id || order.id
-          const status = String(order.status || 'PLACED').toUpperCase()
+          const status = String(order.orderStatus || order.status || 'PLACED').toUpperCase()
+          const items = Array.isArray(order.items) ? order.items : []
           const totalPaise =
-            order.totalAmount ??
             order.pricing?.totalPaise ??
+            order.totalAmount ??
             order.grandTotal ??
             0
-          const itemsCount = (order.items || []).length
+          const itemsCount = items.length
+          const itemNamesSummary = items
+            .map((item) => {
+              const name = item.name || item.itemId?.name || item.menuItem?.name || 'Item'
+              const qty = item.quantity || 1
+              return `${name} × ${qty}`
+            })
+            .join(', ')
 
           return (
             <Link
@@ -85,10 +93,11 @@ export function OrdersPage() {
               className="group block rounded-2xl border border-[#e7e5df] bg-white p-5 transition hover:border-[#0a0a0a] hover:shadow-sm sm:p-6"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-3">
                     <p className="font-bold text-base text-[#0a0a0a]">
-                      {order.restaurant?.name ||
+                      {order.vendorId?.name ||
+                        order.restaurant?.name ||
                         order.vendor?.name ||
                         order.restaurantName ||
                         'Vendra Order'}
@@ -98,6 +107,12 @@ export function OrdersPage() {
                     </Badge>
                   </div>
 
+                  {itemNamesSummary ? (
+                    <p className="mt-1.5 text-sm font-semibold text-[#120b0d] line-clamp-1">
+                      {itemNamesSummary}
+                    </p>
+                  ) : null}
+
                   <p className="mt-1 text-xs text-[#737069]">
                     Placed on {new Date(order.createdAt || Date.now()).toLocaleDateString('en-IN', {
                       day: 'numeric',
@@ -105,7 +120,7 @@ export function OrdersPage() {
                       year: 'numeric',
                       hour: '2-digit',
                       minute: '2-digit',
-                    })} · ID: <span className="font-mono">{String(id).slice(-8)}</span>
+                    })} · ID: <span className="font-mono">{order.orderNumber || String(id).slice(-8)}</span>
                   </p>
                 </div>
 

@@ -9,6 +9,7 @@ const addressSchema = new mongoose.Schema(
     line1: { type: String, required: true, trim: true },
     line2: { type: String, trim: true },
     city: { type: String, required: true, trim: true },
+    district: { type: String, trim: true },
     state: { type: String, required: true, trim: true },
     pincode: { type: String, required: true, trim: true },
     location: {

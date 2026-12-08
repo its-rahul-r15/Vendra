@@ -8,7 +8,6 @@ import {
   Minus,
   ShieldCheck,
   Store,
-  Sparkles,
   Truck,
 } from 'lucide-react'
 import { useCartStore } from '@/stores/cart.store'
@@ -33,14 +32,14 @@ export function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen bg-[#fcfbfa] py-20 flex items-center justify-center">
+      <div className="min-h-screen bg-white py-20 flex items-center justify-center">
         <div className="container-app max-w-xl text-center space-y-4">
-          <div className="size-16 rounded-2xl bg-white border border-black/10 mx-auto flex items-center justify-center shadow-xs">
+          <div className="size-16 rounded-2xl bg-slate-50 mx-auto flex items-center justify-center">
             <ShoppingBag className="size-7 text-[#120b0d]" />
           </div>
           <h1 className="text-2xl font-black text-[#120b0d] tracking-tight">Your shopping bag is empty</h1>
           <p className="text-xs text-[#736c6e] max-w-md mx-auto">
-            Discover verified creators and authentic marketplace products in our catalog.
+            Add products from the catalog to get started.
           </p>
           <div className="pt-2">
             <Link
@@ -57,11 +56,11 @@ export function CartPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fcfbfa] text-[#120b0d] py-10 sm:py-14 animate-rise">
+    <div className="min-h-screen bg-white text-[#120b0d] py-10 sm:py-14 animate-rise">
       <div className="container-app max-w-6xl">
         
         {/* Header Breadcrumb */}
-        <div className="pb-8 border-b border-black/[0.08] flex items-center justify-between">
+        <div className="pb-6 border-b border-slate-100 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-black uppercase tracking-widest text-[#990024]">
               Shopping Bag
@@ -88,14 +87,14 @@ export function CartPage() {
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
           {/* Left Column: Cart Items (8 cols) */}
-          <div className="lg:col-span-8 rounded-2xl bg-white border border-black/[0.08] p-6 sm:p-8 space-y-4">
+          <div className="lg:col-span-8 divide-y divide-slate-100">
             {items.map((item) => {
               const id = item.listingId || item.id
               const itemTotal = (Number(item.pricePaise) || 0) * (item.quantity || 1)
               return (
                 <div
                   key={id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#faf9f7] border border-black/5 hover:border-black/15 transition"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4"
                 >
                   {/* Thumbnail & Title */}
                   <div className="flex items-center gap-4">
@@ -169,8 +168,8 @@ export function CartPage() {
           </div>
 
           {/* Right Column: Order Summary (4 cols) */}
-          <div className="lg:col-span-4 rounded-2xl bg-white border border-black/[0.08] p-6 sm:p-7 space-y-6">
-            <h2 className="text-base font-black text-[#120b0d] tracking-tight pb-3 border-b border-black/[0.06]">
+          <div className="lg:col-span-4 rounded-2xl bg-slate-50/70 p-6 sm:p-7 space-y-6">
+            <h2 className="text-base font-black text-[#120b0d] tracking-tight pb-3 border-b border-slate-200/70">
               Order Summary
             </h2>
 

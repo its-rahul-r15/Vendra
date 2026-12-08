@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Store, Search, ArrowRight, Sparkles } from 'lucide-react'
+import { Store, Search, ArrowRight } from 'lucide-react'
 import { vendorsApi, restaurantsApi } from '@/api'
 import { RestaurantCard } from '@/components/restaurant/RestaurantCard'
 import { Spinner } from '@/components/ui/Spinner'
@@ -99,20 +99,17 @@ export function ShopsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fcfbfa] text-[#120b0d] py-10 sm:py-14 animate-rise">
+    <div className="min-h-screen bg-white text-[#120b0d] py-10 sm:py-14 animate-rise">
       <div className="container-app max-w-6xl">
         
-        {/* ── 1. EDITORIAL HEADER ── */}
-        <header className="pb-8 border-b border-black/[0.08] flex flex-col md:flex-row md:items-end justify-between gap-6">
+        {/* ── 1. HEADER ── */}
+        <header className="pb-8 border-b border-slate-100 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#990024]">
-              Merchant Directory
-            </span>
             <h1 className="text-3xl sm:text-4xl font-black text-[#120b0d] tracking-tight">
-              Verified Brand Stores
+              Stores
             </h1>
             <p className="text-xs sm:text-sm text-[#736c6e] font-medium max-w-xl">
-              Explore certified independent merchants, artisan boutiques, and partner flagships.
+              Browse sellers and partner stores.
             </p>
           </div>
 
@@ -158,9 +155,9 @@ export function ShopsPage() {
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {[
               { label: 'All Stores', val: '' },
-              { label: 'Retail & Boutiques', val: 'commerce' },
-              { label: 'Gourmet & Dining', val: 'food' },
-              { label: 'Artisan & Groceries', val: 'grocery' },
+              { label: 'Retail', val: 'commerce' },
+              { label: 'Food & Dining', val: 'food' },
+              { label: 'Groceries', val: 'grocery' },
             ].map((p) => {
               const active = vertical === p.val
               return (

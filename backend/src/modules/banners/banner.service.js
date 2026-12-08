@@ -13,12 +13,93 @@ function bannerCacheKey(section) {
 
 async function invalidateBannerCache(section) {
   try {
-    const keys = [`banners:ALL`, `banners:FOOD_HERO`, `banners:OFFERS_FOR_YOU`, `banners:SPOTLIGHT`, `banners:GROCERY_HERO`, `grocery:home`];
+    const keys = [
+      `banners:ALL`,
+      `banners:WEB_HERO`,
+      `banners:WEB_PROMO`,
+      `banners:FOOD_HERO`,
+      `banners:OFFERS_FOR_YOU`,
+      `banners:SPOTLIGHT`,
+      `banners:GROCERY_HERO`,
+      `grocery:home`,
+    ];
+    if (section) keys.push(`banners:${section}`);
     await redis.del(...keys);
   } catch (err) {
     logger.warn('[Cache] Banner cache invalidation failed', { error: err.message });
   }
 }
+
+const DEFAULT_WEB_HERO = [
+  {
+    displayMode: 'CARD_TEMPLATE',
+    tag: 'MEGA SALE',
+    title: 'Flagship Audio & Headphones',
+    subtitle: 'From ₹2,499*',
+    description: 'Studio wireless sound · Instant 10% Bank Discount',
+    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+    colors: ['#1b4938', '#0a2118'],
+    textColor: '#FFFFFF',
+    accentColor: '#A7F3D0',
+    actionText: 'Shop Audio',
+    section: 'WEB_HERO',
+    targetType: 'search',
+    targetId: 'Headphones',
+    sortOrder: 1,
+    isActive: true,
+  },
+  {
+    displayMode: 'CARD_TEMPLATE',
+    tag: 'TOP DEAL',
+    title: 'Smartphones & Pro Gear',
+    subtitle: 'Just ₹19,999*',
+    description: 'Upgrade to flagship · No Cost EMI available',
+    image: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=800&q=80',
+    colors: ['#0f172a', '#1e3a8a'],
+    textColor: '#FFFFFF',
+    accentColor: '#93C5FD',
+    actionText: 'Explore Now',
+    section: 'WEB_HERO',
+    targetType: 'search',
+    targetId: 'Phone',
+    sortOrder: 2,
+    isActive: true,
+  },
+  {
+    displayMode: 'CARD_TEMPLATE',
+    tag: 'NEW ARRIVALS',
+    title: 'Sneakers & Street Footwear',
+    subtitle: 'Min. 40% OFF',
+    description: 'Lightweight runners & lifestyle editions',
+    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+    colors: ['#990024', '#4c0519'],
+    textColor: '#FFFFFF',
+    accentColor: '#FDA4AF',
+    actionText: 'Shop Footwear',
+    section: 'WEB_HERO',
+    targetType: 'search',
+    targetId: 'Shoes',
+    sortOrder: 3,
+    isActive: true,
+  },
+  {
+    displayMode: 'CARD_TEMPLATE',
+    tag: 'LIMITED OFFER',
+    title: 'Luxury Watches & Wearables',
+    subtitle: 'Starting ₹3,999*',
+    description: 'Chronographs, smartwatches & everyday classics',
+    image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=80',
+    colors: ['#312e81', '#1e1b4b'],
+    textColor: '#FFFFFF',
+    accentColor: '#C7D2FE',
+    actionText: 'View Collection',
+    section: 'WEB_HERO',
+    targetType: 'search',
+    targetId: 'Watch',
+    sortOrder: 4,
+    isActive: true,
+  },
+];
 
 const DEFAULT_FOOD_HERO = [
   {
@@ -309,12 +390,13 @@ async function seedDefaultBannersIfEmpty() {
     const count = await Banner.countDocuments();
     if (count === 0) {
       await Banner.insertMany([
+        ...DEFAULT_WEB_HERO,
         ...DEFAULT_FOOD_HERO,
         ...DEFAULT_OFFERS,
         ...DEFAULT_SPOTLIGHT,
         ...DEFAULT_GROCERY_HERO,
       ]);
-      logger.info('[Banners] Seeded initial default hero, offer, spotlight & grocery banners');
+      logger.info('[Banners] Seeded initial default web, food, offer, spotlight & grocery banners');
     }
   } catch (err) {
     logger.warn('[Banners] Seeding banners failed', { error: err.message });
@@ -338,18 +420,7 @@ async function getBanners(section, onlyActive = true) {
     query.isActive = true;
   }
 
-  let banners = await Banner.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
-
-  if (banners.length === 0 && section && section !== 'ALL') {
-    // Seed this specific section if missing
-    if (section === 'SPOTLIGHT') {
-      await Banner.insertMany(DEFAULT_SPOTLIGHT);
-      banners = await Banner.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
-    } else if (section === 'GROCERY_HERO') {
-      await Banner.insertMany(DEFAULT_GROCERY_HERO);
-      banners = await Banner.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
-    }
-  }
+  const banners = await Banner.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
 
   try {
     await redis.set(cacheKey, JSON.stringify(banners), 'EX', BANNER_CACHE_TTL);
@@ -358,6 +429,12 @@ async function getBanners(section, onlyActive = true) {
   }
 
   return banners;
+}
+
+async function getBannerById(id) {
+  const banner = await Banner.findById(id).lean();
+  if (!banner) throw new NotFoundError('Banner not found');
+  return banner;
 }
 
 async function getAllBannersAdmin(section) {
@@ -417,6 +494,7 @@ async function reorderBanners(orderedItems) {
 
 module.exports = {
   getBanners,
+  getBannerById,
   getAllBannersAdmin,
   createBanner,
   updateBanner,

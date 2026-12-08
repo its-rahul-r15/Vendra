@@ -163,10 +163,10 @@ export const api = {
   },
 
   // Categories & Catalog
-  getCommerceCategories: async (includeInactive = false) => {
-    const res = await apiClient.get('/catalog/categories', {
-      params: { vertical: 'commerce', includeInactive },
-    });
+  getCommerceCategories: async (includeInactive = false, vertical = null) => {
+    const params = { includeInactive };
+    if (vertical) params.vertical = vertical;
+    const res = await apiClient.get('/catalog/categories', { params });
     return res.data?.data?.categories || [];
   },
   createCommerceCategory: async (payload) => {

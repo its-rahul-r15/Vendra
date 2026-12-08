@@ -26,7 +26,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth'
 import { useUiStore } from '@/stores/ui.store'
 import { Spinner } from '@/components/ui/Spinner'
 import { formatINRFromPaise } from '@/utils/money'
-import { validatePincode, validateRequired } from '@/utils/validators'
+import { AddressForm } from '@/components/address/AddressForm'
 
 export function AccountPage() {
   const { ready, user } = useRequireAuth()
@@ -45,15 +45,6 @@ export function AccountPage() {
   const [addresses, setAddresses] = useState([])
   const [loadingAddresses, setLoadingAddresses] = useState(true)
   const [showAddressModal, setShowAddressModal] = useState(false)
-  const [newAddress, setNewAddress] = useState({
-    label: 'Home',
-    line1: '',
-    line2: '',
-    city: 'New Delhi',
-    state: 'Delhi',
-    pincode: '110001',
-  })
-  const [addressErrors, setAddressErrors] = useState({})
   const [savingAddress, setSavingAddress] = useState(false)
 
   const [orders, setOrders] = useState([])
@@ -75,15 +66,15 @@ export function AccountPage() {
   }, [user])
 
   useEffect(() => {
-    if (activeTab === 'orders' && !orders.length) {
+    if (activeTab === 'orders') {
       setLoadingOrders(true)
       ordersApi
-        .mine({ limit: 10 })
+        .mine({ limit: 20 })
         .then((res) => setOrders(res.orders || []))
         .catch(() => setOrders([]))
         .finally(() => setLoadingOrders(false))
     }
-  }, [activeTab, orders.length])
+  }, [activeTab])
 
   if (!ready) {
     return (
@@ -115,38 +106,12 @@ export function AccountPage() {
     }
   }
 
-  async function handleAddAddress(e) {
-    e.preventDefault()
-    setAddressErrors({})
-
-    const errors = {}
-    const lineErr = validateRequired(newAddress.line1, 'Address line')
-    if (lineErr) errors.line1 = lineErr
-
-    const cityErr = validateRequired(newAddress.city, 'City')
-    if (cityErr) errors.city = cityErr
-
-    const pinErr = validatePincode(newAddress.pincode)
-    if (pinErr) errors.pincode = pinErr
-
-    if (Object.keys(errors).length > 0) {
-      setAddressErrors(errors)
-      return
-    }
-
+  async function handleAddAddress(addressPayload) {
     setSavingAddress(true)
     try {
-      const created = await usersApi.addAddress(newAddress)
+      const created = await usersApi.addAddress(addressPayload)
       setAddresses((prev) => [...prev, created])
       setShowAddressModal(false)
-      setNewAddress({
-        label: 'Home',
-        line1: '',
-        line2: '',
-        city: 'New Delhi',
-        state: 'Delhi',
-        pincode: '110001',
-      })
       toast('Delivery address added', 'success')
     } catch (err) {
       toast(err.message, 'error')
@@ -172,14 +137,13 @@ export function AccountPage() {
   const userInitial = (user?.name || 'Vendra Member').charAt(0).toUpperCase()
 
   return (
-    <div className="min-h-screen bg-[#fcfbfa] text-[#120b0d] py-10 sm:py-14">
+    <div className="min-h-screen bg-white text-[#120b0d] py-10 sm:py-14">
       <div className="container-app max-w-5xl">
 
-        {/* ── 1. CLEAN ARCHITECTURAL HEADER (NO GRADIENTS, PURE MINIMAL BALANCE) ── */}
-        <header className="pb-8 border-b border-black/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-6">
+        {/* ── 1. ACCOUNT HEADER ── */}
+        <header className="pb-8 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            {/* Minimal Square Monogram */}
-            <div className="size-16 sm:size-18 rounded-2xl bg-white border border-black/10 flex items-center justify-center text-2xl font-black text-[#120b0d] shadow-xs">
+            <div className="size-16 sm:size-18 rounded-2xl bg-slate-100 flex items-center justify-center text-2xl font-black text-[#120b0d]">
               {userInitial}
             </div>
 
@@ -247,7 +211,7 @@ export function AccountPage() {
         <div className="mt-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           
           {/* Left Navigation Column (3 of 12 cols) */}
-          <nav className="md:col-span-4 rounded-2xl bg-white border border-black/[0.08] p-2 space-y-1">
+          <nav className="md:col-span-4 space-y-1">
             <button
               onClick={() => setActiveTab('profile')}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition cursor-pointer text-left ${
@@ -295,8 +259,8 @@ export function AccountPage() {
             </button>
           </nav>
 
-          {/* Right Main Content Card (8 of 12 cols - perfectly balanced) */}
-          <main className="md:col-span-8 rounded-2xl bg-white border border-black/[0.08] p-6 sm:p-8">
+          {/* Right Main Content Area */}
+          <main className="md:col-span-8 md:border-l md:border-slate-100 md:pl-8">
             
             {/* TAB: Personal Details */}
             {activeTab === 'profile' && (
@@ -419,7 +383,8 @@ export function AccountPage() {
                             </p>
                           )}
                           <p className="text-[11px] text-[#736c6e] font-medium">
-                            {addr.city}, {addr.state} — {addr.pincode}
+                            {addr.city}
+                            {addr.district ? `, ${addr.district}` : ''}, {addr.state} — {addr.pincode}
                           </p>
                         </div>
                       </div>
@@ -460,31 +425,104 @@ export function AccountPage() {
                   </div>
                 ) : orders.length > 0 ? (
                   <div className="space-y-3">
-                    {orders.map((ord) => (
-                      <Link
-                        key={ord._id}
-                        to={`/orders/${ord._id}`}
-                        className="flex items-center justify-between rounded-xl border border-black/10 p-4 hover:border-black/30 transition bg-[#faf9f7]"
-                      >
-                        <div>
-                          <span className="text-[11px] font-mono font-bold text-[#736c6e]">
-                            #{ord.orderNumber || ord._id.slice(-6).toUpperCase()}
-                          </span>
-                          <h4 className="text-xs font-bold text-[#120b0d] mt-0.5">
-                            {ord.items?.length || 1} {ord.items?.length === 1 ? 'item' : 'items'}
-                          </h4>
-                        </div>
+                    {orders.map((ord) => {
+                      const items = Array.isArray(ord.items) ? ord.items : []
+                      const computedItemsTotalPaise = items.reduce((sum, item) => {
+                        const qty = Number(item.quantity || 1)
+                        const unitPaise =
+                          item.pricePaise != null
+                            ? Number(item.pricePaise)
+                            : item.totalPaise != null
+                            ? Math.round(Number(item.totalPaise) / qty)
+                            : Number(item.price || 0) * 100
+                        return sum + unitPaise * qty
+                      }, 0)
+                      const orderTotalPaise =
+                        ord.pricing?.totalPaise ??
+                        ord.pricing?.finalTotalPaise ??
+                        ord.totalAmount ??
+                        ord.grandTotal ??
+                        computedItemsTotalPaise
+                      const statusLabel = String(ord.orderStatus || ord.status || 'PLACED').replace(/_/g, ' ')
+                      const storeName = ord.vendorId?.name || ord.restaurant?.name || 'Vendra Store'
 
-                        <div className="text-right">
-                          <span className="text-xs font-black text-[#120b0d] block">
-                            {formatINRFromPaise(ord.pricing?.finalTotalPaise || ord.totalAmount * 100 || 0)}
-                          </span>
-                          <span className="text-[9px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/50">
-                            {ord.status || 'PROCESSING'}
-                          </span>
-                        </div>
-                      </Link>
-                    ))}
+                      return (
+                        <Link
+                          key={ord._id}
+                          to={`/orders/${ord._id}`}
+                          className="block rounded-xl p-4 hover:bg-slate-50 transition border-b border-slate-100 last:border-b-0"
+                        >
+                          <div className="flex items-start justify-between gap-4 pb-3 border-b border-black/[0.06]">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[11px] font-mono font-bold text-[#736c6e]">
+                                  #{ord.orderNumber || String(ord._id).slice(-6).toUpperCase()}
+                                </span>
+                                <span className="text-[11px] text-[#8c8587]">·</span>
+                                <span className="text-xs font-bold text-[#120b0d] truncate">
+                                  {storeName}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#736c6e] mt-0.5">
+                                {ord.createdAt
+                                  ? new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : ''}
+                              </p>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <span className="text-sm font-black text-[#120b0d] block">
+                                {formatINRFromPaise(orderTotalPaise)}
+                              </span>
+                              <span className="inline-block mt-0.5 text-[10px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
+                                {statusLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Order Items Name & Price List */}
+                          {items.length > 0 ? (
+                            <div className="mt-2.5 space-y-1.5">
+                              {items.map((item, idx) => {
+                                const itemName =
+                                  item.name ||
+                                  item.itemId?.name ||
+                                  item.menuItem?.name ||
+                                  'Product'
+                                const qty = Number(item.quantity || 1)
+                                const lineTotalPaise =
+                                  item.totalPaise != null
+                                    ? Number(item.totalPaise)
+                                    : item.pricePaise != null
+                                    ? Number(item.pricePaise) * qty
+                                    : Number(item.totalPrice ?? (item.price || 0) * qty) * 100
+
+                                return (
+                                  <div
+                                    key={item.listingId || item.itemId?._id || idx}
+                                    className="flex items-center justify-between gap-3 text-xs"
+                                  >
+                                    <span className="font-semibold text-[#120b0d] truncate">
+                                      {itemName}{' '}
+                                      <span className="text-[#736c6e] font-medium">× {qty}</span>
+                                    </span>
+                                    <span className="font-bold text-[#120b0d] shrink-0">
+                                      {formatINRFromPaise(lineTotalPaise)}
+                                    </span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-xs text-[#736c6e]">View order details →</p>
+                          )}
+                        </Link>
+                      )
+                    })}
                   </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-black/15 p-8 text-center space-y-2">
@@ -508,101 +546,23 @@ export function AccountPage() {
 
       {/* ── ADDRESS MODAL ── */}
       {showAddressModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl my-8">
             <button
               onClick={() => setShowAddressModal(false)}
-              className="absolute right-4 top-4 size-7 rounded-full bg-black/5 hover:bg-black/10 text-[#120b0d] grid place-items-center transition cursor-pointer"
+              className="absolute right-4 top-4 size-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center transition cursor-pointer"
             >
               <X className="size-4" />
             </button>
 
-            <h3 className="text-base font-black text-[#120b0d]">Add New Address</h3>
+            <h3 className="text-base font-extrabold text-slate-900 mb-4">Add New Address</h3>
 
-            <form onSubmit={handleAddAddress} className="mt-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[#120b0d]">Label</label>
-                <div className="mt-1 flex gap-2">
-                  {['Home', 'Work', 'Other'].map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      onClick={() => setNewAddress({ ...newAddress, label: l })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        newAddress.label === l
-                          ? 'bg-[#120b0d] text-white'
-                          : 'bg-[#f4f3f0] text-[#6e686a]'
-                      }`}
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#120b0d]">Address Line 1</label>
-                <input
-                  type="text"
-                  value={newAddress.line1}
-                  onChange={(e) => setNewAddress({ ...newAddress, line1: e.target.value })}
-                  placeholder="Flat / House / Street"
-                  className="mt-1 w-full rounded-lg bg-white border border-black/15 px-3 py-2 text-xs font-semibold text-[#120b0d] focus:outline-none focus:border-[#120b0d]"
-                />
-                {addressErrors.line1 && <p className="text-[10px] text-rose-600 mt-0.5">{addressErrors.line1}</p>}
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#120b0d]">Address Line 2 (Optional)</label>
-                <input
-                  type="text"
-                  value={newAddress.line2}
-                  onChange={(e) => setNewAddress({ ...newAddress, line2: e.target.value })}
-                  placeholder="Apartment, landmark"
-                  className="mt-1 w-full rounded-lg bg-white border border-black/15 px-3 py-2 text-xs font-semibold text-[#120b0d] focus:outline-none focus:border-[#120b0d]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#120b0d]">City</label>
-                  <input
-                    type="text"
-                    value={newAddress.city}
-                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-white border border-black/15 px-3 py-2 text-xs font-semibold text-[#120b0d] focus:outline-none focus:border-[#120b0d]"
-                  />
-                  {addressErrors.city && <p className="text-[10px] text-rose-600 mt-0.5">{addressErrors.city}</p>}
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#120b0d]">Pincode</label>
-                  <input
-                    type="text"
-                    value={newAddress.pincode}
-                    onChange={(e) => setNewAddress({ ...newAddress, pincode: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-white border border-black/15 px-3 py-2 text-xs font-semibold text-[#120b0d] focus:outline-none focus:border-[#120b0d]"
-                  />
-                  {addressErrors.pincode && <p className="text-[10px] text-rose-600 mt-0.5">{addressErrors.pincode}</p>}
-                </div>
-              </div>
-
-              <div className="pt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddressModal(false)}
-                  className="flex-1 rounded-lg bg-[#f4f3f0] py-2 text-xs font-bold text-[#6e686a] hover:bg-black/10 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingAddress}
-                  className="flex-1 rounded-lg bg-[#120b0d] hover:bg-black py-2 text-xs font-bold text-white transition cursor-pointer disabled:opacity-50"
-                >
-                  {savingAddress ? 'Saving...' : 'Save Address'}
-                </button>
-              </div>
-            </form>
+            <AddressForm
+              onSubmit={handleAddAddress}
+              onCancel={() => setShowAddressModal(false)}
+              submitting={savingAddress}
+              submitLabel="Save Address"
+            />
           </div>
         </div>
       )}

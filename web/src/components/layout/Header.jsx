@@ -1,240 +1,294 @@
-import { useState, useEffect } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useState, useRef, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Search,
-  ShoppingBag,
-  Store,
+  ShoppingCart,
   User,
   X,
-  Truck,
-  ShieldCheck,
   ChevronDown,
-  Sparkles,
+  Store,
+  Layers,
+  Package,
+  LogOut,
+  Tag,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
 import { useCartStore } from '@/stores/cart.store'
 
 export function Header() {
   const navigate = useNavigate()
-  const location = useLocation()
   const user = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
   const itemCount = useCartStore((s) => s.itemCount)
 
   const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
 
-  // Track scroll position to adapt navbar from Hero Carmine to Light Theme
+  const userMenuRef = useRef(null)
+  const moreMenuRef = useRef(null)
+
   useEffect(() => {
-    function handleScroll() {
-      if (window.scrollY > 80) {
-        setScrolled(true)
-      } else {
-        setScrolled(false)
+    function handleOutsideClick(e) {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false)
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setMoreMenuOpen(false)
       }
     }
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    handleScroll()
-    return () => window.removeEventListener('scroll', handleScroll)
+    document.addEventListener('mousedown', handleOutsideClick)
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
-
-  const isHomePage = location.pathname === '/'
-  // When at top of homepage, navbar is floating translucent on top of Carmine hero
-  const isHeroTheme = isHomePage && !scrolled
 
   function handleSearch(e) {
     e.preventDefault()
     if (query.trim()) {
       navigate(`/search?q=${encodeURIComponent(query.trim())}`)
-      setSearchOpen(false)
     } else {
       navigate('/search')
     }
   }
 
   return (
-    <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isHeroTheme
-          ? 'bg-transparent text-white py-4 sm:py-5'
-          : 'bg-[#fcfbfa]/95 backdrop-blur-md text-[#120b0d] py-3 shadow-xs'
-      }`}
-    >
-      <div className="container-app flex items-center justify-between gap-4">
-        
-        {/* Brand Logo (Minimalist Geometric Mark Inspired by Reference) */}
-        <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-          <div
-            className={`size-9 rounded-full flex items-center justify-center transition-all ${
-              isHeroTheme
-                ? 'bg-white text-[#990024] shadow-md group-hover:scale-105'
-                : 'bg-[#990024] text-white shadow-sm shadow-red-950/20 group-hover:scale-105'
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="size-5 fill-current" stroke="none">
-              <circle cx="12" cy="12" r="3" />
-              <circle cx="12" cy="4" r="2" />
-              <circle cx="12" cy="20" r="2" />
-              <circle cx="4" cy="12" r="2" />
-              <circle cx="20" cy="12" r="2" />
-              <circle cx="6.34" cy="6.34" r="1.6" />
-              <circle cx="17.66" cy="17.66" r="1.6" />
-              <circle cx="6.34" cy="17.66" r="1.6" />
-              <circle cx="17.66" cy="6.34" r="1.6" />
-            </svg>
-          </div>
-          <span className="text-2xl font-black tracking-tight tracking-[-0.04em]">
-            vendra
-          </span>
-        </Link>
+    <header className="sticky top-0 z-50 bg-white border-b border-slate-100">
+      <div className="container-app py-2.5 sm:py-3">
+        <div className="flex items-center justify-between gap-3 sm:gap-6">
+          {/* Left: Brand Logo */}
+          <Link to="/" className="flex items-center gap-2 shrink-0">
+            <div className="size-8 rounded-lg bg-[#2874f0] text-white flex items-center justify-center font-black text-base">
+              V
+            </div>
+            <span className="text-xl font-black tracking-tight text-slate-900">
+              vendra
+            </span>
+          </Link>
 
-        {/* Center Navigation Capsule (Matching reference: Products | Stores | Curations) */}
-        <nav
-          className={`hidden md:flex items-center gap-1 rounded-full p-1.5 transition-all text-xs font-bold ${
-            isHeroTheme
-              ? 'bg-black/25 text-white/90 backdrop-blur-md'
-              : 'bg-[#f4f2ee] text-[#5c5658]'
-          }`}
-        >
-          <Link
-            to="/categories"
-            className={`rounded-full px-5 py-2 transition-all ${
-              location.pathname === '/categories'
-                ? isHeroTheme
-                  ? 'bg-white text-[#990024] shadow-xs'
-                  : 'bg-white text-[#120b0d] shadow-xs'
-                : isHeroTheme
-                ? 'hover:text-white'
-                : 'hover:text-[#120b0d]'
-            }`}
+          {/* Center-Left: Search Bar (Desktop) */}
+          <form
+            onSubmit={handleSearch}
+            className="hidden md:flex flex-1 max-w-2xl items-center h-10 rounded-lg border border-sky-300 bg-[#f0f5ff]/70 px-3.5 transition-colors focus-within:bg-white focus-within:border-[#2874f0]"
           >
-            Products
-          </Link>
-          <Link
-            to="/shops"
-            className={`rounded-full px-5 py-2 transition-all ${
-              location.pathname === '/shops'
-                ? isHeroTheme
-                  ? 'bg-white text-[#990024] shadow-xs'
-                  : 'bg-white text-[#120b0d] shadow-xs'
-                : isHeroTheme
-                ? 'hover:text-white'
-                : 'hover:text-[#120b0d]'
-            }`}
-          >
-            Stores
-          </Link>
-          <Link
-            to="/search?filter=deals"
-            className={`rounded-full px-5 py-2 transition-all ${
-              location.search.includes('deals')
-                ? isHeroTheme
-                  ? 'bg-white text-[#990024] shadow-xs'
-                  : 'bg-white text-[#120b0d] shadow-xs'
-                : isHeroTheme
-                ? 'hover:text-white'
-                : 'hover:text-[#120b0d]'
-            }`}
-          >
-            Curations
-          </Link>
-        </nav>
-
-        {/* Right Action Icons (Search, User, Cart) */}
-        <div className="flex items-center gap-3 shrink-0">
-          
-          {/* Search Trigger / Pill */}
-          {searchOpen ? (
-            <form
-              onSubmit={handleSearch}
-              className={`flex items-center rounded-full px-3 py-1.5 shadow-sm transition-all w-[85vw] max-w-[260px] sm:max-w-[320px] md:max-w-[360px] lg:max-w-[400px] ${
-                isHeroTheme
-                  ? 'bg-white text-[#120b0d]'
-                  : 'bg-[#f4f2ee] text-[#120b0d]'
-              }`}
-            >
-              <Search className="size-3.5 text-slate-400 shrink-0" />
-              <input
-                type="text"
-                value={query}
-                autoFocus
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search catalog..."
-                className="w-full bg-transparent px-2 text-xs font-bold outline-none placeholder:text-slate-400"
-              />
+            <Search className="size-4 text-slate-500 shrink-0" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search for Products, Brands and More"
+              className="w-full bg-transparent px-3 text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
+            />
+            {query ? (
               <button
                 type="button"
-                onClick={() => setSearchOpen(false)}
-                className="text-slate-400 hover:text-black cursor-pointer"
+                onClick={() => setQuery('')}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                aria-label="Clear search"
               >
                 <X className="size-3.5" />
               </button>
-            </form>
-          ) : (
-            <button
-              onClick={() => setSearchOpen(true)}
-              className={`grid size-10 place-items-center rounded-full transition-all cursor-pointer ${
-                isHeroTheme
-                  ? 'bg-black/20 hover:bg-black/30 text-white backdrop-blur-md'
-                  : 'bg-[#f4f2ee] hover:bg-[#e8e6e0] text-[#120b0d]'
-              }`}
-              title="Search"
-            >
-              <Search className="size-4" />
-            </button>
-          )}
-
-          {/* User Account Circle */}
-          {user ? (
-            <Link
-              to="/account"
-              className={`grid size-10 place-items-center rounded-full font-black text-xs transition-all ${
-                isHeroTheme
-                  ? 'bg-black/20 hover:bg-white hover:text-[#990024] text-white backdrop-blur-md'
-                  : 'bg-[#f4f2ee] hover:bg-[#990024] hover:text-white text-[#120b0d]'
-              }`}
-              title="My Account"
-            >
-              <span>{user.name?.[0]?.toUpperCase() || 'U'}</span>
-            </Link>
-          ) : (
-            <Link
-              to="/login"
-              className={`grid size-10 place-items-center rounded-full transition-all ${
-                isHeroTheme
-                  ? 'bg-black/20 hover:bg-white hover:text-[#990024] text-white backdrop-blur-md'
-                  : 'bg-[#f4f2ee] hover:bg-[#990024] hover:text-white text-[#120b0d]'
-              }`}
-              title="Sign In"
-            >
-              <User className="size-4" />
-            </Link>
-          )}
-
-          {/* Cart Icon Capsule with Count Badge (Matches Reference Top Right Style) */}
-          <Link
-            to="/cart"
-            aria-label="View Shopping Cart"
-            className={`relative grid size-10 place-items-center rounded-full transition-all shadow-sm ${
-              isHeroTheme
-                ? 'bg-white text-[#990024] hover:bg-slate-100'
-                : 'bg-[#120b0d] text-white hover:bg-[#990024]'
-            }`}
-          >
-            <ShoppingBag className="size-4.5" />
-            {itemCount > 0 ? (
-              <span
-                className={`absolute -top-1 -right-1 grid min-w-4.5 h-4.5 place-items-center rounded-full px-1 text-[10px] font-black shadow-xs ${
-                  isHeroTheme
-                    ? 'bg-[#120b0d] text-white'
-                    : 'bg-[#990024] text-white'
-                }`}
-              >
-                {itemCount}
-              </span>
             ) : null}
-          </Link>
+          </form>
+
+          {/* Right: Login, More, Cart */}
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+            <div className="relative" ref={userMenuRef}>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <span className="size-6 rounded-full bg-[#2874f0]/10 text-[#2874f0] flex items-center justify-center text-xs font-black">
+                    {user.name?.[0]?.toUpperCase() || 'U'}
+                  </span>
+                  <span className="hidden sm:inline max-w-[100px] truncate">
+                    {user.name?.split(' ')[0] || 'Account'}
+                  </span>
+                  <ChevronDown className="size-3.5 text-slate-500" />
+                </button>
+              ) : (
+                <div className="flex items-center">
+                  <Link
+                    to="/login"
+                    className="flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-[#2874f0] hover:text-white transition"
+                  >
+                    <User className="size-4" />
+                    <span>Login</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((v) => !v)}
+                    className="hidden sm:grid place-items-center p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                    aria-label="Account menu"
+                  >
+                    <ChevronDown className="size-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {userMenuOpen ? (
+                <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50 text-sm">
+                  {user ? (
+                    <>
+                      <Link
+                        to="/account"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                      >
+                        <User className="size-4" />
+                        <span>My Profile</span>
+                      </Link>
+                      <Link
+                        to="/orders"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                      >
+                        <Package className="size-4" />
+                        <span>Orders</span>
+                      </Link>
+                      <Link
+                        to="/vendor/dashboard"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                      >
+                        <Store className="size-4" />
+                        <span>Seller Portal</span>
+                      </Link>
+                      <div className="my-1 border-t border-slate-100" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false)
+                          logout()
+                          navigate('/')
+                        }}
+                        className="flex w-full items-center gap-2.5 px-4 py-2 text-rose-600 hover:bg-rose-50 font-medium cursor-pointer"
+                      >
+                        <LogOut className="size-4" />
+                        <span>Logout</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        to="/login"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center justify-between px-4 py-2.5 text-slate-800 hover:bg-slate-50 font-semibold border-b border-slate-100"
+                      >
+                        <span>New customer?</span>
+                        <span className="text-[#2874f0] font-bold">Sign In</span>
+                      </Link>
+                      <Link
+                        to="/orders"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 font-medium"
+                      >
+                        <Package className="size-4" />
+                        <span>Orders</span>
+                      </Link>
+                      <Link
+                        to="/vendor/register"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 font-medium"
+                      >
+                        <Store className="size-4" />
+                        <span>Become a Seller</span>
+                      </Link>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="relative hidden sm:block" ref={moreMenuRef}>
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <span>More</span>
+                <ChevronDown className="size-3.5 text-slate-500" />
+              </button>
+
+              {moreMenuOpen ? (
+                <div className="absolute right-0 mt-2 w-48 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50 text-sm">
+                  <Link
+                    to="/categories"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                  >
+                    <Layers className="size-4" />
+                    <span>All Categories</span>
+                  </Link>
+                  <Link
+                    to="/shops"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                  >
+                    <Store className="size-4" />
+                    <span>Stores</span>
+                  </Link>
+                  <Link
+                    to="/search?filter=deals"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                  >
+                    <Tag className="size-4" />
+                    <span>Deals</span>
+                  </Link>
+                  <Link
+                    to="/vendor/dashboard"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#2874f0] font-medium"
+                  >
+                    <Store className="size-4" />
+                    <span>Seller Portal</span>
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+
+            <Link
+              to="/cart"
+              aria-label="View Shopping Cart"
+              className="relative flex items-center gap-2 rounded-lg px-2.5 sm:px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 transition"
+            >
+              <div className="relative">
+                <ShoppingCart className="size-5 text-slate-800" />
+                {itemCount > 0 ? (
+                  <span className="absolute -top-2 -right-2 grid min-w-4.5 h-4.5 place-items-center rounded-full bg-[#ff6161] px-1 text-[10px] font-black text-white">
+                    {itemCount}
+                  </span>
+                ) : null}
+              </div>
+              <span className="hidden sm:inline">Cart</span>
+            </Link>
+          </div>
         </div>
+
+        {/* Mobile Search Bar */}
+        <form
+          onSubmit={handleSearch}
+          className="mt-2.5 flex md:hidden items-center h-10 rounded-lg border border-sky-300 bg-[#f0f5ff]/70 px-3 focus-within:bg-white focus-within:border-[#2874f0]"
+        >
+          <Search className="size-4 text-slate-500 shrink-0" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search for Products, Brands and More"
+            className="w-full bg-transparent px-2.5 text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="text-slate-400 hover:text-slate-700 p-1"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </form>
       </div>
     </header>
   )

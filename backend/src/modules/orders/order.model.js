@@ -76,6 +76,7 @@ const orderSchema = new mongoose.Schema(
       line1: { type: String, default: 'Main Address' },
       line2: String,
       city: { type: String, default: 'New Delhi' },
+      district: String,
       state: { type: String, default: 'Delhi' },
       pincode: { type: String, default: '110001' },
       location: {

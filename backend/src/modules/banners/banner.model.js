@@ -38,8 +38,8 @@ const bannerSchema = new mongoose.Schema(
     },
     section: {
       type: String,
-      enum: ['FOOD_HERO', 'OFFERS_FOR_YOU', 'SPOTLIGHT', 'GROCERY_HERO'],
-      default: 'FOOD_HERO',
+      enum: ['WEB_HERO', 'WEB_PROMO', 'FOOD_HERO', 'OFFERS_FOR_YOU', 'SPOTLIGHT', 'GROCERY_HERO'],
+      default: 'WEB_HERO',
       index: true,
     },
     colors: {
@@ -61,7 +61,7 @@ const bannerSchema = new mongoose.Schema(
     },
     targetType: {
       type: String,
-      enum: ['restaurant', 'category', 'cuisine', 'coupon', 'search', 'none'],
+      enum: ['restaurant', 'category', 'cuisine', 'coupon', 'search', 'product', 'url', 'none'],
       default: 'none',
     },
     targetId: {

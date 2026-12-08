@@ -96,7 +96,11 @@ class CatalogService {
       media: data.image ? [{ url: data.image, type: 'image', isPrimary: true }] : [],
       tags: data.tags || [],
       searchTerms: data.tags || [],
-      attributes: { unit: data.unit || 'piece', barcode: data.sku || undefined },
+      attributes: {
+        unit: data.unit || 'piece',
+        barcode: data.sku || undefined,
+        ...(Array.isArray(data.colors) ? { colors: data.colors } : {}),
+      },
       status: data.isActive === false ? 'draft' : 'active',
       tax: { gstPercent: Number(data.gstPercent ?? 18), hsn: data.hsn || undefined },
       createdBy: { userId: actor.id, role: actor.role },
@@ -137,6 +141,7 @@ class CatalogService {
     }
     if (data.unit !== undefined) item.attributes.unit = data.unit;
     if (data.sku !== undefined) item.attributes.barcode = data.sku;
+    if (data.colors !== undefined) item.attributes.colors = Array.isArray(data.colors) ? data.colors : [];
     if (data.gstPercent !== undefined) item.tax.gstPercent = Number(data.gstPercent);
     if (data.hsn !== undefined) item.tax.hsn = data.hsn || undefined;
     if (data.isActive !== undefined) item.status = data.isActive ? 'active' : 'archived';
