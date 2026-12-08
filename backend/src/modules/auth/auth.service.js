@@ -64,6 +64,19 @@ async function loginWithGoogle(payload = {}) {
     decoded = await verifyFirebaseToken(idToken);
   } catch (error) {
     logger.warn('[Auth] Firebase Google token verification failed', { error: error.message });
+    const msg = String(error?.message || '');
+    if (
+      msg.includes('not configured') ||
+      msg.includes('credential') ||
+      msg.includes('PEM') ||
+      msg.includes('private key')
+    ) {
+      throw new BusinessError(
+        'Server Google authentication is not configured properly',
+        ERROR_CODES.INTERNAL_ERROR,
+        503
+      );
+    }
     throw new UnauthorizedError('Invalid or expired Google authentication token', ERROR_CODES.TOKEN_INVALID);
   }
 

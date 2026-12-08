@@ -108,15 +108,18 @@ const env = {
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
   firebase: {
-    projectId: firebaseServiceAccount
+    projectId: (firebaseServiceAccount
       ? firebaseServiceAccount.project_id
-      : (process.env.FIREBASE_PROJECT_ID || ''),
-    privateKey: firebaseServiceAccount
+      : (process.env.FIREBASE_PROJECT_ID || '')
+    ).trim().replace(/^["']|["']$/g, ''),
+    privateKey: (firebaseServiceAccount
       ? firebaseServiceAccount.private_key
-      : (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
-    clientEmail: firebaseServiceAccount
+      : (process.env.FIREBASE_PRIVATE_KEY || '')
+    ).replace(/^["']|["']$/g, '').replace(/\\n/g, '\n'),
+    clientEmail: (firebaseServiceAccount
       ? firebaseServiceAccount.client_email
-      : (process.env.FIREBASE_CLIENT_EMAIL || ''),
+      : (process.env.FIREBASE_CLIENT_EMAIL || '')
+    ).trim().replace(/^["']|["']$/g, ''),
   },
   cookie: {
     sameSite: process.env.COOKIE_SAMESITE || '',
