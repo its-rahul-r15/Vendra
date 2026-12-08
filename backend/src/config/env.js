@@ -5,46 +5,36 @@ const path = require('path');
 
 require('dotenv').config();
 
-const FIREBASE_ENV_VARS = [
-  'FIREBASE_PROJECT_ID',
-  'FIREBASE_PRIVATE_KEY',
-  'FIREBASE_CLIENT_EMAIL',
-];
-
 const REQUIRED_VARS = [
-  'NODE_ENV',
-  'PORT',
   'MONGODB_URI',
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
-  'JWT_ACCESS_EXPIRES_IN',
-  'JWT_REFRESH_EXPIRES_IN',
-  'ALLOWED_ORIGINS',
-  'RAZORPAY_KEY_ID',
-  'RAZORPAY_KEY_SECRET',
-  'RAZORPAY_WEBHOOK_SECRET',
 ];
 
 function validateEnv() {
   const missing = REQUIRED_VARS.filter((key) => !process.env[key]);
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_PATH) {
-    missing.push(...FIREBASE_ENV_VARS.filter((key) => !process.env[key]));
-  }
-
   if (missing.length > 0) {
-    throw new Error(
-      `[Config] Missing required environment variables:\n  ${missing.join('\n  ')}\n` +
-        'Check .env.example for the full list of required variables.'
+    console.error(
+      `[Config] Missing required environment variables: ${missing.join(', ')}. ` +
+        'Set them in Vercel Project Settings -> Environment Variables.'
     );
   }
-}
-
-if (process.env.NODE_ENV !== 'production') {
 }
 
 validateEnv();
 
 function loadFirebaseServiceAccount() {
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    try {
+      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      if (parsed.project_id && parsed.private_key && parsed.client_email) {
+        return parsed;
+      }
+    } catch (err) {
+      console.warn('[Config] Invalid FIREBASE_SERVICE_ACCOUNT_JSON:', err.message);
+    }
+  }
+
   const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
   if (!serviceAccountPath) return null;
 
@@ -52,61 +42,81 @@ function loadFirebaseServiceAccount() {
     ? serviceAccountPath
     : path.resolve(__dirname, '../..', serviceAccountPath);
 
-  let serviceAccount;
+  const renderSecretPath = path.join('/etc/secrets', path.basename(serviceAccountPath));
+  const targetPath = fs.existsSync(resolvedPath)
+    ? resolvedPath
+    : fs.existsSync(renderSecretPath)
+    ? renderSecretPath
+    : null;
+
+  if (!targetPath) {
+    console.warn(
+      `[Config] Firebase service-account file not found at ${resolvedPath}; falling back to FIREBASE_PROJECT_ID/PRIVATE_KEY/CLIENT_EMAIL env vars.`
+    );
+    return null;
+  }
+
   try {
-    serviceAccount = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+    const serviceAccount = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+    if (serviceAccount.project_id && serviceAccount.private_key && serviceAccount.client_email) {
+      return serviceAccount;
+    }
+    console.warn('[Config] Firebase service-account file is missing required fields.');
+    return null;
   } catch (err) {
-    throw new Error(`[Config] Unable to load Firebase service-account file at ${resolvedPath}: ${err.message}`);
+    console.warn(`[Config] Unable to parse Firebase service-account file at ${resolvedPath}: ${err.message}`);
+    return null;
   }
-
-  const missingFields = ['project_id', 'private_key', 'client_email'].filter((key) => !serviceAccount[key]);
-  if (missingFields.length > 0) {
-    throw new Error(`[Config] Firebase service-account file is missing required fields: ${missingFields.join(', ')}`);
-  }
-
-  return serviceAccount;
 }
 
 const firebaseServiceAccount = loadFirebaseServiceAccount();
+const nodeEnv = process.env.NODE_ENV || 'production';
 
 const env = {
   node: {
-    env: process.env.NODE_ENV,
-    port: parseInt(process.env.PORT, 10),
-    isProduction: process.env.NODE_ENV === 'production',
-    isDevelopment: process.env.NODE_ENV === 'development',
-    isTest: process.env.NODE_ENV === 'test',
+    env: nodeEnv,
+    port: parseInt(process.env.PORT || '3000', 10),
+    isProduction: nodeEnv === 'production',
+    isDevelopment: nodeEnv === 'development',
+    isTest: nodeEnv === 'test',
   },
   db: {
-    uri: process.env.MONGODB_URI,
+    uri: process.env.MONGODB_URI || '',
   },
   r2: {
     accountId: process.env.R2_ACCOUNT_ID || '',
     accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
     bucket: process.env.R2_BUCKET_NAME || '',
-    publicUrl: process.env.R2_PUBLIC_URL || '', // e.g. https://pub-xxx.r2.dev
+    publicUrl: process.env.R2_PUBLIC_URL || '',
   },
   jwt: {
-    accessSecret: process.env.JWT_ACCESS_SECRET,
-    refreshSecret: process.env.JWT_REFRESH_SECRET,
-    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN,
-    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN,
+    accessSecret: process.env.JWT_ACCESS_SECRET || '',
+    refreshSecret: process.env.JWT_REFRESH_SECRET || '',
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
   },
   cors: {
-    allowedOrigins: process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()),
+    allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
   },
   razorpay: {
-    keyId: process.env.RAZORPAY_KEY_ID,
-    keySecret: process.env.RAZORPAY_KEY_SECRET,
-    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
+    keyId: process.env.RAZORPAY_KEY_ID || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
   firebase: {
-    projectId: firebaseServiceAccount ? firebaseServiceAccount.project_id : process.env.FIREBASE_PROJECT_ID,
+    projectId: firebaseServiceAccount
+      ? firebaseServiceAccount.project_id
+      : (process.env.FIREBASE_PROJECT_ID || ''),
     privateKey: firebaseServiceAccount
       ? firebaseServiceAccount.private_key
-      : process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
-    clientEmail: firebaseServiceAccount ? firebaseServiceAccount.client_email : process.env.FIREBASE_CLIENT_EMAIL,
+      : (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    clientEmail: firebaseServiceAccount
+      ? firebaseServiceAccount.client_email
+      : (process.env.FIREBASE_CLIENT_EMAIL || ''),
   },
   cookie: {
     sameSite: process.env.COOKIE_SAMESITE || '',

@@ -5,14 +5,19 @@ const db = require('../src/config/db');
 const mongoose = require('mongoose');
 
 module.exports = async (req, res) => {
-  // Ensure MongoDB is connected before handling serverless request
-  if (mongoose.connection.readyState !== 1) {
-    try {
+  try {
+    if (mongoose.connection.readyState !== 1) {
       await db.connect();
-    } catch (err) {
-      console.error('[Vercel Serverless] DB connection error:', err.message);
+    }
+    return app(req, res);
+  } catch (err) {
+    console.error('[Vercel Serverless] Invocation error:', err.message);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: 'Server initialization failed',
+        error: process.env.NODE_ENV === 'production' ? undefined : err.message,
+      });
     }
   }
-  return app(req, res);
 };
-

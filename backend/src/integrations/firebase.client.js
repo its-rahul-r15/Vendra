@@ -8,6 +8,9 @@ let firebaseApp = null;
 
 function getFirebaseApp() {
   if (!firebaseApp) {
+    if (!env.firebase.projectId || !env.firebase.privateKey || !env.firebase.clientEmail) {
+      throw new Error('Firebase Admin credentials are not configured on the server');
+    }
     firebaseApp = initializeApp({
       credential: cert({
         projectId: env.firebase.projectId,

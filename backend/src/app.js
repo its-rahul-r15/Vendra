@@ -35,6 +35,12 @@ function isOriginAllowed(origin) {
   ) {
     return true;
   }
+  try {
+    const host = new URL(origin).hostname;
+    if (host.endsWith('.vercel.app')) return true;
+  } catch {
+    // ignore invalid origin
+  }
   return false;
 }
 
@@ -77,6 +83,14 @@ app.use(noSqlSanitize);
 app.use(xssSanitize);
 
 app.use(globalLimiter);
+
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok', service: 'Vendra API', api: '/api/v1' });
+});
+
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
 
 app.use('/api/v1', apiRoutes);
 
