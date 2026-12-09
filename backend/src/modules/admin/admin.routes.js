@@ -16,6 +16,9 @@ router.patch('/users/:userId', controller.updateUser);
 router.get('/restaurants', controller.listRestaurants);
 router.patch('/restaurants/:restaurantId', controller.updateRestaurant);
 router.patch('/restaurants/:restaurantId/status', controller.updateRestaurant);
+router.get('/sellers/:vendorId/products', controller.getSellerProducts);
+router.patch('/sellers/:vendorId/products/:listingId/toggle', controller.toggleSellerProductAvailability);
+router.delete('/sellers/:vendorId/products/:listingId', controller.deleteSellerProduct);
 
 router.get('/audit-logs', controller.getAuditLogs);
 router.get('/fees', controller.getFees);

@@ -67,115 +67,128 @@ export function SellerReturnsTab({ vendor }) {
   }
 
   return (
-    <div className="space-y-6 animate-rise">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-[#120b0d]">Returns & Refunds</h2>
-          <p className="text-xs text-[#6e686a]">Review customer return requests and track refund progress</p>
+    <div className="space-y-4">
+      <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              Returns &amp; Refunds
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Review customer return requests and track refund progress
+            </p>
+          </div>
+
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="h-9 rounded-full border border-[#e2ece8] bg-[#f7fbfa] px-4 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+          >
+            <option value="all">All Requests</option>
+            <option value="REQUESTED">Pending Review</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
         </div>
 
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-10 rounded-xl bg-white px-3.5 text-xs font-bold text-[#120b0d] shadow-xs outline-none"
-        >
-          <option value="all">All Requests</option>
-          <option value="REQUESTED">Pending Review</option>
-          <option value="APPROVED">Approved</option>
-          <option value="REJECTED">Rejected</option>
-          <option value="COMPLETED">Completed</option>
-        </select>
-      </div>
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <Spinner className="size-7 text-[#044e4a]" />
+          </div>
+        ) : !returnsList.length ? (
+          <div className="rounded-2xl border border-dashed border-[#d5e3de] py-14 text-center space-y-2">
+            <RotateCcw className="mx-auto size-8 text-slate-300" />
+            <p className="text-sm font-bold text-slate-700">No return requests</p>
+            <p className="text-xs text-slate-500">
+              Any buyer-initiated returns will appear here for review.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            {returnsList.map((order) => {
+              const ret = order.returnRequest || {}
+              const refund = order.refund || {}
+              const totalPaise = Number(order.pricing?.totalPaise) || 0
+              const customer = order.customerId || order.user
 
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <Spinner className="size-7 text-[#120b0d]" />
-        </div>
-      ) : !returnsList.length ? (
-        <div className="rounded-3xl bg-white p-12 text-center shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)]">
-          <RotateCcw className="mx-auto size-7 text-[#8c8587]" />
-          <p className="mt-3 text-base font-black text-[#120b0d]">No return requests</p>
-          <p className="mt-1 text-xs text-[#6e686a]">Any buyer-initiated returns will appear here for review.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {returnsList.map((order) => {
-            const ret = order.returnRequest || {}
-            const refund = order.refund || {}
-            const totalPaise = Number(order.pricing?.totalPaise) || 0
-            const customer = order.customerId || order.user
-
-            return (
-              <div
-                key={order._id}
-                className="rounded-3xl bg-white p-5 sm:p-6 shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)] space-y-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-black/[0.06]">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-black text-[#120b0d]">{order.orderNumber}</span>
-                      <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                        Return: {ret.status}
-                      </span>
-                      {refund.status && refund.status !== 'NONE' ? (
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                          Refund: {refund.status}
+              return (
+                <div
+                  key={order._id}
+                  className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-5 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#e2ece8]">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-[#044e4a]">
+                          {order.orderNumber}
                         </span>
-                      ) : null}
+                        <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+                          Return: {ret.status}
+                        </span>
+                        {refund.status && refund.status !== 'NONE' ? (
+                          <span className="rounded-full bg-[#d1fae5] px-2.5 py-0.5 text-[11px] font-bold text-[#047857]">
+                            Refund: {refund.status}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {customer?.name || 'Customer'} · Requested{' '}
+                        {ret.requestedAt ? new Date(ret.requestedAt).toLocaleDateString('en-IN') : ''}
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-[#6e686a]">
-                      {customer?.name || 'Customer'} · Requested {ret.requestedAt ? new Date(ret.requestedAt).toLocaleDateString('en-IN') : ''}
-                    </p>
+                    <span className="text-base font-extrabold text-slate-900">
+                      {formatINRFromPaise(totalPaise)}
+                    </span>
                   </div>
-                  <span className="text-base font-black text-[#120b0d]">
-                    {formatINRFromPaise(totalPaise)}
-                  </span>
-                </div>
 
-                <div className="text-xs space-y-1">
-                  <p className="font-bold text-[#120b0d]">Reason: {ret.reason}</p>
-                  {ret.notes ? <p className="text-[#5c5658]">{ret.notes}</p> : null}
-                  {ret.rejectionReason ? (
-                    <p className="text-rose-700 font-semibold">Declined note: {ret.rejectionReason}</p>
+                  <div className="text-xs space-y-1">
+                    <p className="font-bold text-slate-800">Reason: {ret.reason}</p>
+                    {ret.notes ? <p className="text-slate-600">{ret.notes}</p> : null}
+                    {ret.rejectionReason ? (
+                      <p className="text-rose-600 font-semibold">
+                        Declined note: {ret.rejectionReason}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {ret.status === 'REQUESTED' ? (
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={acting}
+                        onClick={() => handleApprove(order._id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#044e4a] hover:bg-[#06635e] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                      >
+                        <Check className="size-3.5" />
+                        <span>Accept Return</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={acting}
+                        onClick={() => setRejectTarget(order)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-4 py-2 text-xs font-bold cursor-pointer"
+                      >
+                        <X className="size-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    </div>
                   ) : null}
                 </div>
-
-                {ret.status === 'REQUESTED' ? (
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      disabled={acting}
-                      onClick={() => handleApprove(order._id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      <Check className="size-3.5" />
-                      <span>Accept Return</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={acting}
-                      onClick={() => setRejectTarget(order)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                      <span>Reject</span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-      )}
+              )
+            })}
+          </div>
+        )}
+      </div>
 
       {rejectTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]">
           <form
             onSubmit={handleRejectSubmit}
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl border border-[#e2ece8] bg-white p-6 shadow-2xl space-y-4"
           >
-            <h3 className="text-base font-black text-[#120b0d]">Decline Return Request</h3>
-            <p className="text-xs text-[#6e686a]">
+            <h3 className="text-base font-bold text-slate-900">Decline Return Request</h3>
+            <p className="text-xs text-slate-500">
               Provide a clear reason for order {rejectTarget.orderNumber}.
             </p>
             <textarea
@@ -184,13 +197,13 @@ export function SellerReturnsTab({ vendor }) {
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="e.g. Item is past return window or seal broken"
-              className="w-full rounded-xl bg-[#f7f6f3] px-3.5 py-2.5 text-xs font-medium outline-none"
+              className="w-full rounded-xl border border-[#d5e3de] bg-white px-3.5 py-2.5 text-xs font-medium outline-none focus:border-[#0d9488]"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
-                className="rounded-xl bg-[#f7f6f3] px-4 py-2 text-xs font-bold cursor-pointer"
+                className="rounded-xl border border-[#d5e3de] bg-white px-4 py-2 text-xs font-bold text-slate-700 cursor-pointer"
               >
                 Cancel
               </button>

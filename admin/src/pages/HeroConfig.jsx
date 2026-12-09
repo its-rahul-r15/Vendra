@@ -4,22 +4,29 @@ import {
   Plus,
   Trash2,
   Edit2,
-  Power,
   ArrowUp,
   ArrowDown,
   RefreshCw,
-  Palette,
-  Check,
   Star,
   Layers,
   Image as ImageIcon,
-  Sliders,
-  Eye,
-  X,
-  ExternalLink,
 } from 'lucide-react';
-import { api } from '../services/api';
-import { useApp } from '../context/AppContext';
+import { api } from '@/services/api';
+import { useApp } from '@/context/AppContext';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const RADIAL_PRESETS = [
   {
@@ -66,7 +73,6 @@ export const HeroConfig = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
@@ -106,10 +112,7 @@ export const HeroConfig = () => {
 
   const handleOpenCreate = () => {
     setEditingId(null);
-    setFormData({
-      ...initialForm,
-      sortOrder: configs.length + 1,
-    });
+    setFormData({ ...initialForm, sortOrder: configs.length + 1 });
     setIsModalOpen(true);
   };
 
@@ -188,7 +191,7 @@ export const HeroConfig = () => {
         prev.map((c) => (c._id === item._id ? { ...c, isActive: !c.isActive } : c))
       );
       showToast(`Theme ${!item.isActive ? 'activated' : 'deactivated'}`, 'success');
-    } catch (err) {
+    } catch {
       showToast('Could not update status', 'error');
     }
   };
@@ -199,7 +202,7 @@ export const HeroConfig = () => {
       await api.deleteHeroConfig(id);
       showToast('Hero theme deleted', 'success');
       setConfigs((prev) => prev.filter((c) => c._id !== id));
-    } catch (err) {
+    } catch {
       showToast('Failed to delete hero theme', 'error');
     }
   };
@@ -207,19 +210,11 @@ export const HeroConfig = () => {
   const handleMove = async (index, direction) => {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= configs.length) return;
-
     const newConfigs = [...configs];
-    const temp = newConfigs[index];
-    newConfigs[index] = newConfigs[targetIndex];
-    newConfigs[targetIndex] = temp;
-
-    const reordered = newConfigs.map((item, idx) => ({
-      id: item._id,
-      sortOrder: idx + 1,
-    }));
-
+    const [moved] = newConfigs.splice(index, 1);
+    newConfigs.splice(targetIndex, 0, moved);
+    const reordered = newConfigs.map((item, idx) => ({ id: item._id, sortOrder: idx + 1 }));
     setConfigs(newConfigs);
-
     try {
       await api.reorderHeroConfigs(reordered);
       showToast('Theme order updated', 'success');
@@ -242,484 +237,378 @@ export const HeroConfig = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-white tracking-tight">Website Hero Showcase</h1>
-            <span className="bg-indigo-500/20 text-indigo-400 text-xs px-2.5 py-0.5 rounded-full font-semibold border border-indigo-500/30">
-              Web Storefront
-            </span>
-          </div>
-          <p className="text-sm text-slate-400 mt-1">
-            Configure dynamic central radial glow stages, luxury transparent PNGs, options pills, and product match rules on the website home page.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleSeedDefaults}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            title="Seed default 3 luxury hero themes"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>Seed Defaults</span>
-          </button>
-          <button
-            onClick={handleOpenCreate}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white text-xs font-semibold shadow-lg shadow-indigo-500/20 transition cursor-pointer"
-          >
-            <Plus size={16} />
-            <span>Add Hero Theme</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Grid of Hero Configurations */}
-      {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center text-slate-500 space-y-3">
-          <RefreshCw className="animate-spin text-indigo-500" size={28} />
-          <p className="text-xs">Loading hero showcase themes...</p>
-        </div>
-      ) : configs.length === 0 ? (
-        <div className="border border-dashed border-slate-800 rounded-2xl p-12 text-center bg-slate-900/40 space-y-4">
-          <div className="size-12 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mx-auto">
-            <Sparkles size={24} />
-          </div>
-          <div>
-            <h3 className="text-base font-semibold text-white">No Hero Showcase Themes Configured</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-              Your website is currently falling back to standard hardcoded slides. Click "Seed Defaults" to automatically populate the 3 curated luxury themes or create your own custom theme.
-            </p>
-          </div>
-          <button
-            onClick={handleSeedDefaults}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition"
-          >
-            <Sparkles size={14} />
-            <span>Seed Default Showcase Themes</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {configs.map((item, idx) => (
-            <div
-              key={item._id}
-              className={`rounded-2xl border transition-all duration-300 flex flex-col overflow-hidden bg-slate-900/80 backdrop-blur-sm ${
-                item.isActive ? 'border-slate-800 shadow-xl hover:border-slate-700' : 'border-slate-800/40 opacity-60'
-              }`}
-            >
-              {/* Radial Glow Preview Area */}
-              <div
-                style={{ background: item.radialGlow }}
-                className="relative h-44 w-full flex items-center justify-center p-4 overflow-hidden"
-              >
-                {/* PNG image */}
-                {item.heroPng ? (
-                  <img
-                    src={item.heroPng}
-                    alt={item.name}
-                    className="max-h-32 max-w-full object-contain filter drop-shadow-[0_15px_25px_rgba(0,0,0,0.7)] transition transform hover:scale-110"
-                    onError={(e) => {
-                      e.target.style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <ImageIcon className="text-white/40 size-12" />
-                )}
-
-                {/* Top Badges */}
-                <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                  <span className="bg-black/50 backdrop-blur-md text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    #{idx + 1}
-                  </span>
-                  {item.isDefault && (
-                    <span className="bg-amber-500 text-slate-950 text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md">
-                      <Star size={10} className="fill-current" />
-                      Default
-                    </span>
-                  )}
-                </div>
-
-                <div className="absolute top-3 right-3 flex items-center gap-1">
-                  <button
-                    disabled={idx === 0}
-                    onClick={() => handleMove(idx, -1)}
-                    className="p-1 rounded-lg bg-black/40 hover:bg-black/60 text-white/80 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition"
-                    title="Move up"
-                  >
-                    <ArrowUp size={13} />
-                  </button>
-                  <button
-                    disabled={idx === configs.length - 1}
-                    onClick={() => handleMove(idx, 1)}
-                    className="p-1 rounded-lg bg-black/40 hover:bg-black/60 text-white/80 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition"
-                    title="Move down"
-                  >
-                    <ArrowDown size={13} />
-                  </button>
-                </div>
-
-                {/* Bottom Theme Label */}
-                <div className="absolute bottom-2.5 left-3 text-[11px] font-extrabold text-white tracking-wide bg-black/40 backdrop-blur-md px-2.5 py-0.5 rounded-md">
-                  {item.themeName || 'Luxury Theme'}
-                </div>
-              </div>
-
-              {/* Content Body */}
-              <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-white text-sm tracking-tight">{item.name}</h3>
-                      <p className="text-[11px] font-mono text-indigo-400">key: {item.key}</p>
-                    </div>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                        item.isActive ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
-                      }`}
-                    >
-                      {item.isActive ? 'Active' : 'Disabled'}
-                    </span>
-                  </div>
-
-                  {item.description && (
-                    <p className="text-xs text-slate-400 line-clamp-2">{item.description}</p>
-                  )}
-
-                  {/* Options Pills */}
-                  {item.options && item.options.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {item.options.map((opt) => (
-                        <span
-                          key={opt}
-                          className="bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-700/60"
-                        >
-                          {opt}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Match Criteria */}
-                  <div className="pt-2 border-t border-slate-800/80 space-y-1 text-[11px]">
-                    <div className="flex items-center gap-1 text-slate-400">
-                      <span className="font-medium text-slate-500">Keywords:</span>
-                      <span className="text-slate-300 truncate">
-                        {(item.matchRules?.nameKeywords || []).join(', ') || 'Any'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 text-slate-400">
-                      <span className="font-medium text-slate-500">Category:</span>
-                      <span className="text-indigo-400 font-mono">
-                        {item.matchRules?.categorySlug || 'All Categories'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card Action Footer */}
-                <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
-                  <button
-                    onClick={() => handleToggle(item)}
-                    className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition ${
-                      item.isActive
-                        ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                        : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
-                    }`}
-                  >
-                    <Power size={13} />
-                    <span>{item.isActive ? 'Deactivate' : 'Activate'}</span>
-                  </button>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEdit(item)}
-                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
-                      title="Edit theme"
-                    >
-                      <Edit2 size={14} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(item._id, item.name)}
-                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition"
-                      title="Delete theme"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Add / Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl my-8 overflow-hidden shadow-2xl animate-in fade-in zoom-in-95">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/50">
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
               <div className="flex items-center gap-2">
-                <Sparkles className="text-indigo-400 size-5" />
-                <h2 className="text-base font-bold text-white">
-                  {editingId ? 'Edit Hero Theme' : 'Create New Hero Theme'}
-                </h2>
+                <CardTitle className="text-xl sm:text-2xl font-extrabold">
+                  Website Hero Showcase
+                </CardTitle>
+                <Badge variant="secondary">Web Storefront</Badge>
               </div>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg transition"
-              >
-                <X size={18} />
-              </button>
+              <CardDescription className="mt-1">
+                Configure dynamic radial glow themes, transparent PNGs, and product matching rules
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={handleSeedDefaults}>
+                <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>Seed Defaults</span>
+              </Button>
+              <Button size="sm" onClick={handleOpenCreate}>
+                <Plus className="size-4" />
+                <span>Add Hero Theme</span>
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          {loading ? (
+            <div className="py-16 text-center text-xs text-slate-400">
+              Loading hero showcase themes…
+            </div>
+          ) : configs.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#d5e3de] p-12 text-center space-y-3">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#e7f6f1] text-[#044e4a]">
+                <Sparkles className="size-6" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  No Hero Showcase Themes Configured
+                </h3>
+                <p className="mt-1 mx-auto max-w-md text-xs text-slate-500">
+                  Click &ldquo;Seed Defaults&rdquo; to populate starter themes or create a custom theme.
+                </p>
+              </div>
+              <Button size="sm" onClick={handleSeedDefaults}>
+                <Sparkles className="size-3.5" />
+                Seed Default Showcase Themes
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {configs.map((item, idx) => (
+                <div
+                  key={item._id}
+                  className={`rounded-2xl border border-[#e2ece8] bg-white overflow-hidden flex flex-col justify-between shadow-2xs transition ${
+                    !item.isActive ? 'opacity-65' : 'hover:border-[#bfd8d0]'
+                  }`}
+                >
+                  <div
+                    style={{ background: item.radialGlow }}
+                    className="relative h-44 w-full flex items-center justify-center p-4 overflow-hidden"
+                  >
+                    {item.heroPng ? (
+                      <img
+                        src={item.heroPng}
+                        alt={item.name}
+                        className="max-h-32 max-w-full object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.65)] transition hover:scale-105"
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <ImageIcon className="text-white/40 size-12" />
+                    )}
+
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <span className="rounded-full bg-black/50 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white">
+                        #{idx + 1}
+                      </span>
+                      {item.isDefault && (
+                        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-slate-950 flex items-center gap-1">
+                          <Star className="size-2.5 fill-current" />
+                          Default
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="absolute top-3 right-3 flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMove(idx, -1)}
+                        className="rounded-lg bg-black/40 p-1 text-white/85 hover:bg-black/60 disabled:opacity-30 cursor-pointer"
+                        title="Move up"
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === configs.length - 1}
+                        onClick={() => handleMove(idx, 1)}
+                        className="rounded-lg bg-black/40 p-1 text-white/85 hover:bg-black/60 disabled:opacity-30 cursor-pointer"
+                        title="Move down"
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="absolute bottom-2.5 left-3 rounded-md bg-black/45 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
+                      {item.themeName || 'Showcase Theme'}
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold text-slate-900 text-sm">{item.name}</h3>
+                          <p className="text-[11px] font-mono text-[#044e4a]">key: {item.key}</p>
+                        </div>
+                        <Badge variant={item.isActive ? 'success' : 'destructive'}>
+                          {item.isActive ? 'Active' : 'Disabled'}
+                        </Badge>
+                      </div>
+
+                      {item.description && (
+                        <p className="text-xs text-slate-500 line-clamp-2">{item.description}</p>
+                      )}
+
+                      {item.options?.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {item.options.map((opt) => (
+                            <Badge key={opt} variant="outline" className="text-[10px]">
+                              {opt}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="pt-2 border-t border-[#edf4f1] space-y-1 text-[11px] text-slate-500">
+                        <p className="truncate">
+                          <span className="font-semibold text-slate-700">Keywords:</span>{' '}
+                          {(item.matchRules?.nameKeywords || []).join(', ') || 'Any'}
+                        </p>
+                        <p>
+                          <span className="font-semibold text-slate-700">Category:</span>{' '}
+                          <span className="font-mono text-[#044e4a]">
+                            {item.matchRules?.categorySlug || 'All'}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#edf4f1] pt-3">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={Boolean(item.isActive)}
+                          onCheckedChange={() => handleToggle(item)}
+                          aria-label={`Toggle ${item.name}`}
+                        />
+                        <span className="text-xs font-semibold text-slate-700">
+                          {item.isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="iconSm"
+                          variant="ghost"
+                          onClick={() => handleOpenEdit(item)}
+                          title="Edit theme"
+                        >
+                          <Edit2 className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="iconSm"
+                          variant="ghost"
+                          onClick={() => handleDelete(item._id, item.name)}
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Delete theme"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="size-5 text-[#044e4a]" />
+              <span>{editingId ? 'Edit Hero Theme' : 'Create Hero Theme'}</span>
+            </DialogTitle>
+            <DialogDescription>
+              Configure visual radial background, image asset, and catalog matching rules.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <Label>Theme Key *</Label>
+                <Input
+                  required
+                  value={formData.key}
+                  onChange={(e) => setFormData({ ...formData, key: e.target.value })}
+                  placeholder="e.g. electronics, footwear"
+                  className="font-mono"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Display Name *</Label>
+                <Input
+                  required
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="e.g. Luxury Headphones"
+                />
+              </div>
             </div>
 
-            {/* Modal Form */}
-            <form onSubmit={handleSave} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              {/* Row 1: Key & Display Name */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Theme Key <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.key}
-                    onChange={(e) => setFormData({ ...formData, key: e.target.value })}
-                    placeholder="e.g. electronics, footwear, fragrance"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  <span className="text-[10px] text-slate-500">Unique slug identifier</span>
-                </div>
+            <div className="space-y-1.5">
+              <Label>Description</Label>
+              <Input
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Wireless noise-cancelling luxury audio"
+              />
+            </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Display Name <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="e.g. Luxury Headphones"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Description</label>
-                <input
-                  type="text"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="e.g. Wireless noise-cancelling luxury audio"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              {/* Row 2: Theme Title & Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Theme Label / Shade Name <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.themeName}
-                    onChange={(e) => setFormData({ ...formData, themeName: e.target.value })}
-                    placeholder="e.g. Velvet Carmine"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Interactive Option Pills (Comma Separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.optionsStr}
-                    onChange={(e) => setFormData({ ...formData, optionsStr: e.target.value })}
-                    placeholder="e.g. 30mm, 40mm, 50mm OR UK 8, UK 9"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {/* Radial Glow Configuration */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Radial Gradient Glow (CSS) <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="text"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <Label>Theme Label / Shade Name *</Label>
+                <Input
                   required
-                  value={formData.radialGlow}
-                  onChange={(e) => setFormData({ ...formData, radialGlow: e.target.value })}
-                  placeholder="radial-gradient(ellipse at center, ...)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 font-mono text-[11px]"
+                  value={formData.themeName}
+                  onChange={(e) => setFormData({ ...formData, themeName: e.target.value })}
                 />
-                {/* Presets */}
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <span className="text-[11px] text-slate-500 self-center">Presets:</span>
-                  {RADIAL_PRESETS.map((p) => (
-                    <button
-                      type="button"
-                      key={p.name}
-                      onClick={() => setFormData({ ...formData, radialGlow: p.value, themeName: p.name })}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 transition"
-                    >
-                      <span className={`size-2.5 rounded-full ${p.badge}`} />
-                      <span>{p.name}</span>
-                    </button>
-                  ))}
-                </div>
               </div>
-
-              {/* Hero Transparent PNG Image */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Hero Image URL / Path (Transparent PNG) <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.heroPng}
-                  onChange={(e) => setFormData({ ...formData, heroPng: e.target.value })}
-                  placeholder="e.g. /hero/headphones-wireless.png or https://..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+              <div className="space-y-1.5">
+                <Label>Option Pills (comma separated)</Label>
+                <Input
+                  value={formData.optionsStr}
+                  onChange={(e) => setFormData({ ...formData, optionsStr: e.target.value })}
                 />
-                {/* Image Presets */}
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <span className="text-[11px] text-slate-500 self-center">Assets:</span>
-                  {IMAGE_PRESETS.map((p) => (
-                    <button
-                      type="button"
-                      key={p.label}
-                      onClick={() => setFormData({ ...formData, heroPng: p.path })}
-                      className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 transition"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
               </div>
+            </div>
 
-              {/* Product Match Rules */}
-              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Layers size={14} className="text-indigo-400" />
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                    Automated Product Matching Rules
-                  </h4>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  When users open the homepage, the backend product catalog is dynamically searched to find an active item that matches these keywords, tags, or category.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Name Keywords</label>
-                    <input
-                      type="text"
-                      value={formData.nameKeywordsStr}
-                      onChange={(e) => setFormData({ ...formData, nameKeywordsStr: e.target.value })}
-                      placeholder="e.g. headphone, audio"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Tags</label>
-                    <input
-                      type="text"
-                      value={formData.tagsStr}
-                      onChange={(e) => setFormData({ ...formData, tagsStr: e.target.value })}
-                      placeholder="e.g. electronics, audio"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Category Slug</label>
-                    <input
-                      type="text"
-                      value={formData.categorySlug}
-                      onChange={(e) => setFormData({ ...formData, categorySlug: e.target.value })}
-                      placeholder="e.g. electronics, shoes"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-                </div>
+            <div className="space-y-2">
+              <Label>Radial Gradient Glow (CSS) *</Label>
+              <Input
+                required
+                value={formData.radialGlow}
+                onChange={(e) => setFormData({ ...formData, radialGlow: e.target.value })}
+                className="font-mono text-xs"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {RADIAL_PRESETS.map((p) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() =>
+                      setFormData({ ...formData, radialGlow: p.value, themeName: p.name })
+                    }
+                    className="flex items-center gap-1.5 rounded-lg border border-[#e2ece8] bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-[#eefaf6] cursor-pointer"
+                  >
+                    <span className={`size-2.5 rounded-full ${p.badge}`} />
+                    <span>{p.name}</span>
+                  </button>
+                ))}
               </div>
+            </div>
 
-              {/* Toggles & Sort Order */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Display Sort Order</label>
-                  <input
-                    type="number"
-                    value={formData.sortOrder}
-                    onChange={(e) => setFormData({ ...formData, sortOrder: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+            <div className="space-y-2">
+              <Label>Hero Transparent PNG Path / URL *</Label>
+              <Input
+                required
+                value={formData.heroPng}
+                onChange={(e) => setFormData({ ...formData, heroPng: e.target.value })}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {IMAGE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, heroPng: p.path })}
+                    className="rounded-lg border border-[#e2ece8] bg-[#fafdfc] px-2.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-[#e7f6f1] cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#044e4a] uppercase tracking-wider">
+                <Layers className="size-3.5" />
+                <span>Product Matching Rules</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label>Name Keywords</Label>
+                  <Input
+                    value={formData.nameKeywordsStr}
+                    onChange={(e) => setFormData({ ...formData, nameKeywordsStr: e.target.value })}
                   />
                 </div>
-
-                <div className="flex items-center gap-3 pt-5">
-                  <input
-                    type="checkbox"
-                    id="isActive"
-                    checked={formData.isActive}
-                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                    className="size-4 rounded accent-indigo-600 bg-slate-950 border-slate-800"
+                <div className="space-y-1">
+                  <Label>Tags</Label>
+                  <Input
+                    value={formData.tagsStr}
+                    onChange={(e) => setFormData({ ...formData, tagsStr: e.target.value })}
                   />
-                  <label htmlFor="isActive" className="text-xs font-medium text-slate-300 cursor-pointer">
-                    Active & Published
-                  </label>
                 </div>
-
-                <div className="flex items-center gap-3 pt-5">
-                  <input
-                    type="checkbox"
-                    id="isDefault"
-                    checked={formData.isDefault}
-                    onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
-                    className="size-4 rounded accent-amber-500 bg-slate-950 border-slate-800"
+                <div className="space-y-1">
+                  <Label>Category Slug</Label>
+                  <Input
+                    value={formData.categorySlug}
+                    onChange={(e) => setFormData({ ...formData, categorySlug: e.target.value })}
+                    className="font-mono"
                   />
-                  <label htmlFor="isDefault" className="text-xs font-medium text-slate-300 cursor-pointer">
-                    Default Fallback Theme
-                  </label>
                 </div>
               </div>
+            </div>
 
-              {/* Form Action Buttons */}
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white text-xs font-semibold shadow-lg shadow-indigo-500/20 transition disabled:opacity-50"
-                >
-                  {saving ? 'Saving...' : editingId ? 'Update Theme' : 'Create Theme'}
-                </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+              <div className="space-y-1.5">
+                <Label>Display Sort Order</Label>
+                <Input
+                  type="number"
+                  value={formData.sortOrder}
+                  onChange={(e) => setFormData({ ...formData, sortOrder: e.target.value })}
+                />
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+              <div className="flex items-center justify-between rounded-xl border border-[#e2ece8] px-3 py-2.5 sm:mt-4">
+                <span className="text-xs font-semibold text-slate-700">Active</span>
+                <Switch
+                  checked={formData.isActive}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-[#e2ece8] px-3 py-2.5 sm:mt-4">
+                <span className="text-xs font-semibold text-slate-700">Default Fallback</span>
+                <Switch
+                  checked={formData.isDefault}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isDefault: checked })}
+                />
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? 'Saving…' : editingId ? 'Update Theme' : 'Create Theme'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
+
 export default HeroConfig;

@@ -2,17 +2,30 @@ import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Trash2,
-  Power,
   Link as LinkIcon,
-  X,
   Edit2,
   RefreshCw,
   ArrowUp,
   ArrowDown,
   Palette,
 } from 'lucide-react';
-import { api } from '../services/api';
-import { useApp } from '../context/AppContext';
+import { api } from '@/services/api';
+import { useApp } from '@/context/AppContext';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const COLOR_PRESETS = [
   { name: 'Forest Emerald', colors: ['#1b4938', '#0a2118'] },
@@ -41,6 +54,16 @@ function matchColorPresetName(colors) {
   );
   return found ? found.name : COLOR_PRESETS[0].name;
 }
+
+const SECTION_TABS = [
+  { key: 'WEB_HERO', label: 'Web Hero Carousel' },
+  { key: 'WEB_PROMO', label: 'Web Promo Strip' },
+  { key: 'ALL', label: 'All Banners' },
+  { key: 'OFFERS_FOR_YOU', label: 'Offers For You' },
+  { key: 'SPOTLIGHT', label: 'Spotlight Deals' },
+  { key: 'FOOD_HERO', label: 'Food Hero Carousel' },
+  { key: 'GROCERY_HERO', label: '10-Min Grocery Mart' },
+];
 
 export const Banners = () => {
   const { showToast } = useApp();
@@ -164,9 +187,7 @@ export const Banners = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.imageUrl.trim()) return;
-
-    const preset =
-      COLOR_PRESETS.find((p) => p.name === formData.colorTheme) || COLOR_PRESETS[0];
+    const preset = COLOR_PRESETS.find((p) => p.name === formData.colorTheme) || COLOR_PRESETS[0];
 
     try {
       const payload = {
@@ -201,459 +222,395 @@ export const Banners = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight">
-            Marketing Banners & Hero Carousels
-          </h2>
-          <p className="text-xs text-slate-400">
-            Control the website Flipkart-style hero banner carousel, promo strips, and mobile app sliders
-          </p>
-        </div>
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="pb-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-xl sm:text-2xl font-extrabold">
+                Marketing Banners &amp; Carousels
+              </CardTitle>
+              <CardDescription>
+                Manage website hero slides, promotional strips, and mobile app banners
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="iconSm" onClick={loadBanners} title="Refresh">
+                <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+              </Button>
+              <Button size="sm" onClick={handleOpenAdd}>
+                <Plus className="size-4" />
+                <span>Create Banner</span>
+              </Button>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={loadBanners}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-            title="Refresh"
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button
-            onClick={handleOpenAdd}
-            className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-500/20 flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus size={16} />
-            <span>Create Banner</span>
-          </button>
-        </div>
-      </div>
+          <div className="overflow-x-auto">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList>
+                {SECTION_TABS.map((t) => (
+                  <TabsTrigger key={t.key} value={t.key}>
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+        </CardHeader>
 
-      {/* Section Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800/80">
-        {[
-          { key: 'WEB_HERO', label: 'Web Hero Carousel' },
-          { key: 'WEB_PROMO', label: 'Web Promo Strip' },
-          { key: 'ALL', label: 'All Banners' },
-          { key: 'OFFERS_FOR_YOU', label: 'Offers For You' },
-          { key: 'SPOTLIGHT', label: 'Spotlight Deals' },
-          { key: 'FOOD_HERO', label: 'Food Hero Carousel' },
-          { key: 'GROCERY_HERO', label: '10-Min Grocery Mart' },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              activeTab === tab.key
-                ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/20'
-                : 'text-slate-400 hover:text-white bg-slate-900/60'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+        <CardContent>
+          {loading ? (
+            <p className="py-16 text-center text-xs text-slate-400">Loading promotional banners…</p>
+          ) : banners.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#d5e3de] py-16 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-600">
+                No banners published for this section.
+              </p>
+              <Button size="sm" variant="secondary" onClick={handleOpenAdd}>
+                <Plus className="size-3.5" />
+                Create First Promotional Banner
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {banners.map((banner, idx) => {
+                const img = banner.image || banner.imageUrl || IMAGE_PRESETS[0].url;
+                const c0 = banner.colors?.[0] || '#1b4938';
+                const c1 = banner.colors?.[1] || '#0a2118';
+                const isFullPoster = banner.displayMode === 'FULL_POSTER';
 
-      {/* Banners Grid */}
-      {loading ? (
-        <div className="py-16 text-center text-slate-500">Loading promotional banners...</div>
-      ) : banners.length === 0 ? (
-        <div className="py-16 text-center text-slate-500 space-y-2 bg-slate-900/40 rounded-2xl border border-slate-800">
-          <p className="text-sm">No banners published for this section.</p>
-          <button
-            onClick={handleOpenAdd}
-            className="text-xs font-bold text-orange-400 hover:underline cursor-pointer"
-          >
-            + Create the first promotional banner
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {banners.map((banner, idx) => {
-            const img = banner.image || banner.imageUrl || IMAGE_PRESETS[0].url;
-            const c0 = banner.colors?.[0] || '#1b4938';
-            const c1 = banner.colors?.[1] || '#0a2118';
-            const isFullPoster = banner.displayMode === 'FULL_POSTER';
-
-            return (
-              <div
-                key={banner._id}
-                className={`rounded-2xl border bg-slate-900/80 overflow-hidden flex flex-col justify-between transition shadow-xl ${
-                  banner.isActive !== false
-                    ? 'border-slate-800 hover:border-slate-700'
-                    : 'border-slate-800/50 opacity-60'
-                }`}
-              >
-                <div>
-                  {/* Banner Live Preview */}
-                  {isFullPoster ? (
-                    <div className="relative h-44 bg-slate-950 overflow-hidden">
-                      <img
-                        src={img}
-                        alt={banner.title}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          e.target.src = IMAGE_PRESETS[0].url;
-                        }}
-                      />
-                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-black/70 text-white uppercase">
-                          #{banner.sortOrder || idx + 1} · {banner.section}
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500 text-white">
-                          Full Poster
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      style={{ background: `linear-gradient(120deg, ${c0}, ${c1})` }}
-                      className="relative h-44 p-4 flex items-center justify-between gap-3 overflow-hidden"
-                    >
-                      <div className="relative z-10 flex-1 min-w-0 text-white space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/40 text-white uppercase">
-                            #{banner.sortOrder || idx + 1}
-                          </span>
-                          {banner.tag && (
-                            <span className="text-[9px] font-extrabold px-2 py-0.5 rounded bg-amber-400 text-slate-950 uppercase">
-                              {banner.tag}
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="font-extrabold text-sm leading-tight line-clamp-2 pt-1">
-                          {banner.title || 'Untitled Banner'}
-                        </h4>
-                        {banner.subtitle && (
-                          <p className="text-xs font-black text-amber-300 line-clamp-1">
-                            {banner.subtitle}
-                          </p>
-                        )}
-                        {banner.description && (
-                          <p className="text-[10px] text-white/80 line-clamp-2">
-                            {banner.description}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="relative z-10 w-24 h-28 shrink-0 rounded-xl overflow-hidden bg-white/10 border border-white/15 shadow-lg">
-                        <img
-                          src={img}
-                          alt={banner.title}
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            e.target.src = IMAGE_PRESETS[0].url;
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="p-3.5 space-y-1.5 text-xs text-slate-400">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="flex items-center gap-1 text-slate-300">
-                        <LinkIcon size={12} className="text-orange-400" />
-                        Target: <strong className="text-white">{banner.targetType || 'none'}</strong>
-                      </span>
-                      <span className="font-mono text-slate-400 truncate max-w-[140px]">
-                        {banner.targetId || '-'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Actions */}
-                <div className="p-3 border-t border-slate-800 flex items-center justify-between bg-slate-950/40">
-                  <button
-                    onClick={() => handleToggle(banner._id)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                      banner.isActive !== false
-                        ? 'bg-emerald-500/10 text-emerald-400 hover:bg-rose-500/10 hover:text-rose-400'
-                        : 'bg-rose-500/10 text-rose-400 hover:bg-emerald-500/10 hover:text-emerald-400'
+                return (
+                  <div
+                    key={banner._id}
+                    className={`rounded-2xl border border-[#e2ece8] bg-white overflow-hidden flex flex-col justify-between shadow-2xs transition ${
+                      banner.isActive === false ? 'opacity-65' : 'hover:border-[#bfd8d0]'
                     }`}
                   >
-                    <Power size={12} />
-                    <span>{banner.isActive !== false ? 'Live' : 'Hidden'}</span>
-                  </button>
+                    <div>
+                      {isFullPoster ? (
+                        <div className="relative h-44 bg-slate-100 overflow-hidden">
+                          <img
+                            src={img}
+                            alt={banner.title}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.target.src = IMAGE_PRESETS[0].url;
+                            }}
+                          />
+                          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                            <span className="rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white uppercase">
+                              #{banner.sortOrder || idx + 1} · {banner.section}
+                            </span>
+                            <Badge variant="default">Full Poster</Badge>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          style={{ background: `linear-gradient(120deg, ${c0}, ${c1})` }}
+                          className="relative h-44 p-4 flex items-center justify-between gap-3 overflow-hidden"
+                        >
+                          <div className="relative z-10 flex-1 min-w-0 text-white space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="rounded bg-black/40 px-1.5 py-0.5 text-[9px] font-bold uppercase">
+                                #{banner.sortOrder || idx + 1}
+                              </span>
+                              {banner.tag && (
+                                <span className="rounded bg-amber-400 px-2 py-0.5 text-[9px] font-extrabold text-slate-950 uppercase">
+                                  {banner.tag}
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-extrabold text-sm leading-tight line-clamp-2 pt-1">
+                              {banner.title || 'Untitled Banner'}
+                            </h4>
+                            {banner.subtitle && (
+                              <p className="text-xs font-black text-amber-300 line-clamp-1">
+                                {banner.subtitle}
+                              </p>
+                            )}
+                            {banner.description && (
+                              <p className="text-[10px] text-white/80 line-clamp-2">
+                                {banner.description}
+                              </p>
+                            )}
+                          </div>
+                          <div className="relative z-10 w-24 h-28 shrink-0 rounded-xl overflow-hidden bg-white/10 border border-white/15 shadow-md">
+                            <img
+                              src={img}
+                              alt={banner.title}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.target.src = IMAGE_PRESETS[0].url;
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
-                  <div className="flex items-center gap-1">
-                    {activeTab !== 'ALL' && (
-                      <>
-                        <button
-                          disabled={idx === 0}
-                          onClick={() => handleMove(idx, -1)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
-                          title="Move Left / Up"
+                      <div className="px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500 border-t border-[#edf4f1]">
+                        <span className="flex items-center gap-1">
+                          <LinkIcon className="size-3 text-[#044e4a]" />
+                          Target: <strong className="text-slate-800">{banner.targetType || 'none'}</strong>
+                        </span>
+                        <span className="font-mono truncate max-w-[130px] text-slate-500">
+                          {banner.targetId || '-'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 py-2.5 border-t border-[#e2ece8] bg-[#fafdfc] flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={banner.isActive !== false}
+                          onCheckedChange={() => handleToggle(banner._id)}
+                          aria-label={`Toggle ${banner.title}`}
+                        />
+                        <span className="text-xs font-semibold text-slate-700">
+                          {banner.isActive !== false ? 'Live' : 'Hidden'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {activeTab !== 'ALL' && (
+                          <>
+                            <Button
+                              size="iconSm"
+                              variant="ghost"
+                              disabled={idx === 0}
+                              onClick={() => handleMove(idx, -1)}
+                              title="Move Up"
+                            >
+                              <ArrowUp className="size-3.5" />
+                            </Button>
+                            <Button
+                              size="iconSm"
+                              variant="ghost"
+                              disabled={idx === banners.length - 1}
+                              onClick={() => handleMove(idx, 1)}
+                              title="Move Down"
+                            >
+                              <ArrowDown className="size-3.5" />
+                            </Button>
+                          </>
+                        )}
+                        <Button
+                          size="iconSm"
+                          variant="ghost"
+                          onClick={() => handleOpenEdit(banner)}
+                          title="Edit Banner"
                         >
-                          <ArrowUp size={13} />
-                        </button>
-                        <button
-                          disabled={idx === banners.length - 1}
-                          onClick={() => handleMove(idx, 1)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
-                          title="Move Right / Down"
+                          <Edit2 className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="iconSm"
+                          variant="ghost"
+                          onClick={() => handleDelete(banner._id)}
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Delete Banner"
                         >
-                          <ArrowDown size={13} />
-                        </button>
-                      </>
-                    )}
-                    <button
-                      onClick={() => handleOpenEdit(banner)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                      title="Edit Banner"
-                    >
-                      <Edit2 size={14} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(banner._id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
-                      title="Delete Banner"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-      {/* Create / Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl p-6 space-y-4 shadow-2xl my-8">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-base">
-                {editingBanner ? 'Edit Banner' : 'Create Promotional Banner'}
-              </h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X size={18} />
-              </button>
+      {/* Create / Edit Banner Dialog */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{editingBanner ? 'Edit Banner' : 'Create Promotional Banner'}</DialogTitle>
+            <DialogDescription>
+              Configure section placement, gradient template, image, and click destination.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Target Section</Label>
+                <select
+                  value={formData.section}
+                  onChange={(e) => setFormData({ ...formData, section: e.target.value })}
+                  className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                >
+                  <option value="WEB_HERO">Web Hero Carousel</option>
+                  <option value="WEB_PROMO">Web Promo Strip</option>
+                  <option value="OFFERS_FOR_YOU">Offers For You</option>
+                  <option value="SPOTLIGHT">Spotlight Deals</option>
+                  <option value="FOOD_HERO">Food Hero Carousel</option>
+                  <option value="GROCERY_HERO">10-Min Grocery Mart</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Display Mode</Label>
+                <select
+                  value={formData.displayMode}
+                  onChange={(e) => setFormData({ ...formData, displayMode: e.target.value })}
+                  className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                >
+                  <option value="CARD_TEMPLATE">Promo Card (Gradient + Text + Image)</option>
+                  <option value="FULL_POSTER">Full Banner Image Poster</option>
+                </select>
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Target Section</label>
-                  <select
-                    value={formData.section}
-                    onChange={(e) => setFormData({ ...formData, section: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500 cursor-pointer"
-                  >
-                    <option value="WEB_HERO">Web Hero Carousel (Flipkart Slider)</option>
-                    <option value="WEB_PROMO">Web Promo Strip</option>
-                    <option value="OFFERS_FOR_YOU">Offers For You</option>
-                    <option value="SPOTLIGHT">Spotlight Deals</option>
-                    <option value="FOOD_HERO">Food Hero Carousel</option>
-                    <option value="GROCERY_HERO">10-Min Grocery Mart</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Display Mode</label>
-                  <select
-                    value={formData.displayMode}
-                    onChange={(e) => setFormData({ ...formData, displayMode: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500 cursor-pointer"
-                  >
-                    <option value="CARD_TEMPLATE">Promo Card (Gradient + Text + Image)</option>
-                    <option value="FULL_POSTER">Full Banner Image Poster</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Headline Title *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Galaxy S25 | Galaxy AI"
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Price / Offer Highlight</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. From ₹13,999* or Min. 40% OFF"
-                    value={formData.subtitle}
-                    onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Offer Subtext / Bank Discount</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 10% Instant Discount on HDFC Cards · No Cost EMI"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Tag / Badge</label>
-                  <input
-                    type="text"
-                    placeholder="MEGA SALE"
-                    value={formData.tag}
-                    onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Button Text</label>
-                  <input
-                    type="text"
-                    placeholder="Shop Now"
-                    value={formData.actionText}
-                    onChange={(e) => setFormData({ ...formData, actionText: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Slide Order</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.sortOrder}
-                    onChange={(e) => setFormData({ ...formData, sortOrder: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-              </div>
-
-              {/* Color Theme Presets */}
-              {formData.displayMode === 'CARD_TEMPLATE' && (
-                <div>
-                  <label className="flex items-center gap-1.5 font-semibold text-slate-300 mb-1.5">
-                    <Palette size={13} className="text-orange-400" />
-                    <span>Card Background Gradient</span>
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COLOR_PRESETS.map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, colorTheme: preset.name })}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition cursor-pointer ${
-                          formData.colorTheme === preset.name
-                            ? 'border-orange-500 bg-slate-800 text-white font-bold'
-                            : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        <span
-                          className="size-3 rounded-full"
-                          style={{
-                            background: `linear-gradient(135deg, ${preset.colors[0]}, ${preset.colors[1]})`,
-                          }}
-                        />
-                        <span>{preset.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Target Routing */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">On-Click Action</label>
-                  <select
-                    value={formData.targetType}
-                    onChange={(e) => setFormData({ ...formData, targetType: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500 cursor-pointer"
-                  >
-                    <option value="search">Search Query</option>
-                    <option value="category">Category ID / Slug</option>
-                    <option value="product">Product Listing ID</option>
-                    <option value="restaurant">Store / Vendor ID</option>
-                    <option value="coupon">Coupon / Deals</option>
-                    <option value="url">Custom Path / URL</option>
-                    <option value="none">None (Static Banner)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Target ID / Query / URL</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Headphones, categoryId, /categories"
-                    value={formData.targetId}
-                    onChange={(e) => setFormData({ ...formData, targetId: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
-                  />
-                </div>
-              </div>
-
-              {/* Image URL & 1-Click Presets */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="block font-semibold text-slate-300">Banner Image URL *</label>
-                <input
-                  type="text"
+                <Label>Headline Title *</Label>
+                <Input
                   required
-                  placeholder="https://images.unsplash.com/..."
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-orange-500"
+                  placeholder="e.g. Galaxy S25 | Galaxy AI"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Price / Offer Highlight</Label>
+                <Input
+                  placeholder="e.g. From ₹13,999*"
+                  value={formData.subtitle}
+                  onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
+                />
+              </div>
+            </div>
 
-                <div className="pt-1">
-                  <span className="text-[10px] text-slate-400 font-semibold">1-Click Presets:</span>
-                  <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                    {IMAGE_PRESETS.map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, imageUrl: p.url })}
-                        className={`text-[10px] px-2 py-0.5 rounded-lg border transition cursor-pointer ${
-                          formData.imageUrl === p.url
-                            ? 'bg-orange-500 text-white border-orange-500'
-                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+            <div className="space-y-1.5">
+              <Label>Offer Subtext / Bank Discount</Label>
+              <Input
+                placeholder="e.g. 10% Instant Discount on HDFC Cards"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label>Tag / Badge</Label>
+                <Input
+                  placeholder="MEGA SALE"
+                  value={formData.tag}
+                  onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Button Text</Label>
+                <Input
+                  placeholder="Shop Now"
+                  value={formData.actionText}
+                  onChange={(e) => setFormData({ ...formData, actionText: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Slide Order</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={formData.sortOrder}
+                  onChange={(e) => setFormData({ ...formData, sortOrder: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {formData.displayMode === 'CARD_TEMPLATE' && (
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1.5">
+                  <Palette className="size-3.5 text-[#044e4a]" />
+                  <span>Card Background Gradient</span>
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, colorTheme: preset.name })}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition cursor-pointer ${
+                        formData.colorTheme === preset.name
+                          ? 'border-[#044e4a] bg-[#e7f6f1] text-[#044e4a] font-bold'
+                          : 'border-[#e2ece8] bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className="size-3 rounded-full"
+                        style={{
+                          background: `linear-gradient(135deg, ${preset.colors[0]}, ${preset.colors[1]})`,
+                        }}
+                      />
+                      <span>{preset.name}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
+            )}
 
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>On-Click Action</Label>
+                <select
+                  value={formData.targetType}
+                  onChange={(e) => setFormData({ ...formData, targetType: e.target.value })}
+                  className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold shadow-lg shadow-orange-500/20 cursor-pointer"
-                >
-                  {editingBanner ? 'Update Banner' : 'Publish Banner'}
-                </button>
+                  <option value="search">Search Query</option>
+                  <option value="category">Category ID / Slug</option>
+                  <option value="product">Product Listing ID</option>
+                  <option value="restaurant">Store / Vendor ID</option>
+                  <option value="coupon">Coupon / Deals</option>
+                  <option value="url">Custom Path / URL</option>
+                  <option value="none">None (Static Banner)</option>
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+              <div className="space-y-1.5">
+                <Label>Target ID / Query / URL</Label>
+                <Input
+                  placeholder="e.g. Headphones, /categories"
+                  value={formData.targetId}
+                  onChange={(e) => setFormData({ ...formData, targetId: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Banner Image URL *</Label>
+              <Input
+                required
+                placeholder="https://images.unsplash.com/..."
+                value={formData.imageUrl}
+                onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+              />
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                <span className="text-[10px] font-semibold text-slate-500">Presets:</span>
+                {IMAGE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, imageUrl: p.url })}
+                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                      formData.imageUrl === p.url
+                        ? 'border-[#044e4a] bg-[#044e4a] text-white'
+                        : 'border-[#e2ece8] bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">{editingBanner ? 'Update Banner' : 'Publish Banner'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

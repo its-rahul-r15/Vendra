@@ -1,146 +1,199 @@
-import { useEffect, useState } from 'react'
-import { MessageSquareReply, Star } from 'lucide-react'
-import { vendorsApi } from '@/api'
-import { useUiStore } from '@/stores/ui.store'
-import { Spinner } from '@/components/ui/Spinner'
+import { useEffect, useState } from 'react';
+import { ChevronDown, MessageSquareReply, Star } from 'lucide-react';
+import { vendorsApi } from '@/api';
+import { useUiStore } from '@/stores/ui.store';
+import { Spinner } from '@/components/ui/Spinner';
 
 export function SellerReviewsTab({ vendor }) {
-  const toast = useUiStore((s) => s.toast)
+  const toast = useUiStore((s) => s.toast);
+  const [reviews, setReviews] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [repliedFilter, setRepliedFilter] = useState('all');
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [savingId, setSavingId] = useState(null);
 
-  const [reviews, setReviews] = useState([])
-  const [summary, setSummary] = useState({ ratingAverage: 0, ratingCount: 0 })
-  const [loading, setLoading] = useState(true)
-  const [repliedFilter, setRepliedFilter] = useState('all')
-  const [replyDrafts, setReplyDrafts] = useState({})
-  const [savingId, setSavingId] = useState('')
+  const load = async () => {
+    if (!vendor?._id) return;
+    setLoading(true);
+    try {
+      const params =
+        repliedFilter === 'all'
+          ? {}
+          : { replied: repliedFilter === 'replied' ? 'true' : 'false' };
+      const data = await vendorsApi.myReviews(params, vendor._id);
+      setReviews(data.reviews || []);
+      setSummary(data.summary || null);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!vendor?._id) return
-    loadReviews()
-  }, [vendor?._id, repliedFilter])
+    load();
+  }, [vendor?._id, repliedFilter]);
 
-  async function loadReviews() {
-    setLoading(true)
+  const handleReply = async (reviewId) => {
+    const text = (replyDrafts[reviewId] || '').trim();
+    if (!text) return;
+    setSavingId(reviewId);
     try {
-      const params = {}
-      if (repliedFilter === 'replied') params.replied = 'true'
-      if (repliedFilter === 'unreplied') params.replied = 'false'
-      const res = await vendorsApi.myReviews(params, vendor._id)
-      setReviews(res.reviews || [])
-      setSummary({
-        ratingAverage: res.ratingAverage || 0,
-        ratingCount: res.ratingCount || 0,
-      })
+      await vendorsApi.replyToReview(reviewId, text, vendor._id);
+      toast('Reply posted', 'success');
+      setReplyDrafts((prev) => ({ ...prev, [reviewId]: '' }));
+      load();
     } catch (err) {
-      toast(err.message || 'Could not load reviews', 'error')
+      toast(err.message || 'Could not post reply', 'error');
     } finally {
-      setLoading(false)
+      setSavingId(null);
     }
-  }
+  };
 
-  async function handleReply(reviewId) {
-    const text = (replyDrafts[reviewId] || '').trim()
-    if (text.length < 2) {
-      toast('Enter a reply of at least 2 characters', 'error')
-      return
-    }
-    setSavingId(reviewId)
-    try {
-      await vendorsApi.replyToReview(reviewId, text, vendor._id)
-      toast('Reply published', 'success')
-      loadReviews()
-    } catch (err) {
-      toast(err.message || 'Failed to post reply', 'error')
-    } finally {
-      setSavingId('')
-    }
-  }
+  const avgRating = Number(
+    summary?.ratingAverage ?? vendor?.ratingAverage ?? 0
+  ).toFixed(1);
+  const totalCount = summary?.ratingCount ?? vendor?.ratingCount ?? reviews.length;
 
   return (
-    <div className="space-y-6 animate-rise">
+    <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs">
+      {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="rounded-2xl bg-white px-5 py-3 shadow-xs flex items-center gap-2">
-            <Star className="size-5 fill-amber-400 text-amber-400" />
-            <span className="text-xl font-black text-[#120b0d]">
-              {Number(summary.ratingAverage || 0).toFixed(1)}
+        <div>
+          <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
+            Customer Reviews
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Build buyer trust by responding quickly to product &amp; delivery feedback
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Rating Summary Pill */}
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#fef1a2] px-4 py-2 text-xs font-bold text-slate-900">
+            <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
+            <span>{avgRating}</span>
+            <span className="text-slate-600 font-semibold">
+              ({totalCount} {totalCount === 1 ? 'review' : 'reviews'})
             </span>
-            <span className="text-xs text-[#6e686a]">({summary.ratingCount} ratings)</span>
+          </div>
+
+          {/* Filter Pill Dropdown */}
+          <div className="relative">
+            <select
+              value={repliedFilter}
+              onChange={(e) => setRepliedFilter(e.target.value)}
+              className="appearance-none rounded-full border border-[#d5e3de] bg-[#f7fbfa] py-2 pl-4 pr-9 text-xs font-semibold text-slate-700 outline-none focus:border-[#0d9488]"
+            >
+              <option value="all">All Reviews</option>
+              <option value="unreplied">Needs Reply</option>
+              <option value="replied">Replied</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           </div>
         </div>
-
-        <select
-          value={repliedFilter}
-          onChange={(e) => setRepliedFilter(e.target.value)}
-          className="h-10 rounded-xl bg-white px-3.5 text-xs font-bold text-[#120b0d] shadow-xs outline-none"
-        >
-          <option value="all">All Reviews</option>
-          <option value="unreplied">Needs Reply</option>
-          <option value="replied">Replied</option>
-        </select>
       </div>
 
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <Spinner className="size-7 text-[#120b0d]" />
-        </div>
-      ) : !reviews.length ? (
-        <div className="rounded-3xl bg-white p-12 text-center shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)]">
-          <p className="text-base font-black text-[#120b0d]">No customer reviews yet</p>
-          <p className="mt-1 text-xs text-[#6e686a]">Customer ratings on delivered orders will show up here.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {reviews.map((rev) => (
-            <div
-              key={rev._id}
-              className="rounded-3xl bg-white p-5 sm:p-6 shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)] space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold text-[#120b0d]">{rev.user?.name || 'Verified Buyer'}</p>
-                  <p className="text-[11px] text-[#6e686a]">
-                    {rev.order?.orderNumber ? `${rev.order.orderNumber} · ` : ''}
-                    {new Date(rev.createdAt).toLocaleDateString('en-IN')}
+      {/* Reviews List */}
+      <div className="mt-6">
+        {loading ? (
+          <div className="flex justify-center py-14">
+            <Spinner />
+          </div>
+        ) : reviews.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#d5e3de] bg-[#f7fbfa] py-14 text-center text-sm text-slate-500">
+            No customer reviews match this filter yet.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {reviews.map((rev) => (
+              <div
+                key={rev._id}
+                className="rounded-2xl border border-[#e2ece8] bg-[#fcfefe] p-4 sm:p-5 transition-colors hover:border-[#cde0d9]"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">
+                        {rev.user?.name || 'Verified Buyer'}
+                      </span>
+                      {rev.order?.orderNumber && (
+                        <span className="rounded-full bg-[#eefaf6] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#044e4a]">
+                          #{rev.order.orderNumber}
+                        </span>
+                      )}
+                      {rev.sellerReply?.text ? (
+                        <span className="rounded-full bg-[#d1fae5] px-2.5 py-0.5 text-[10px] font-bold text-[#047857]">
+                          Replied
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10px] font-bold text-[#b45309]">
+                          Needs reply
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {rev.createdAt
+                        ? new Date(rev.createdAt).toLocaleDateString('en-IN')
+                        : '—'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-0.5 rounded-full bg-amber-50 px-2.5 py-1">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`h-3.5 w-3.5 ${
+                          i < (rev.rating || 0)
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-slate-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {rev.text && (
+                  <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                    {rev.text}
                   </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-700">
-                  <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                  {rev.rating}/5
-                </span>
+                )}
+
+                {rev.sellerReply?.text ? (
+                  <div className="mt-3.5 rounded-2xl border border-[#d0ebe1] bg-[#eefaf6] px-4 py-3 text-xs text-slate-700">
+                    <span className="font-bold text-[#044e4a]">Your Reply: </span>
+                    {rev.sellerReply.text}
+                  </div>
+                ) : (
+                  <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={replyDrafts[rev._id] || ''}
+                      onChange={(e) =>
+                        setReplyDrafts((prev) => ({
+                          ...prev,
+                          [rev._id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Write a polite public response to this review..."
+                      className="flex-1 rounded-full border border-[#d5e3de] bg-white px-4 py-2 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#0d9488]"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        savingId === rev._id || !(replyDrafts[rev._id] || '').trim()
+                      }
+                      onClick={() => handleReply(rev._id)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#044e4a] px-4 py-2 text-xs font-bold text-white hover:bg-[#06635e] disabled:opacity-45"
+                    >
+                      <MessageSquareReply className="h-3.5 w-3.5" />
+                      {savingId === rev._id ? 'Sending...' : 'Reply'}
+                    </button>
+                  </div>
+                )}
               </div>
-
-              {rev.text ? <p className="text-xs text-[#3b3738] leading-relaxed">{rev.text}</p> : null}
-
-              {rev.sellerReply?.text ? (
-                <div className="rounded-2xl bg-[#f7f6f3] p-3.5 text-xs">
-                  <p className="font-bold text-[#990024]">Your Reply</p>
-                  <p className="mt-0.5 text-[#120b0d]">{rev.sellerReply.text}</p>
-                </div>
-              ) : (
-                <div className="flex gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={replyDrafts[rev._id] || ''}
-                    onChange={(e) => setReplyDrafts({ ...replyDrafts, [rev._id]: e.target.value })}
-                    placeholder="Write a public reply to this review..."
-                    className="flex-1 rounded-xl bg-[#f7f6f3] px-3.5 py-2 text-xs font-medium outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={savingId === rev._id}
-                    onClick={() => handleReply(rev._id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#120b0d] hover:bg-[#990024] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    <MessageSquareReply className="size-3.5" />
-                    <span>Reply</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </div>
-  )
+  );
 }

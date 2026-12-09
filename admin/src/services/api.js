@@ -132,9 +132,9 @@ export const api = {
     return res.data?.data || res.data;
   },
 
-  // Restaurant Menu Management
+  // Seller Products / Menu Management
   getRestaurantMenu: async (restaurantId) => {
-    const res = await apiClient.get(`/restaurants/${restaurantId}/menu`);
+    const res = await apiClient.get(`/admin/sellers/${restaurantId}/products`);
     return res.data?.data?.menu || [];
   },
   addRestaurantMenuItem: async (restaurantId, payload) => {
@@ -146,11 +146,11 @@ export const api = {
     return res.data?.data?.item || res.data?.data;
   },
   toggleRestaurantMenuItemAvailability: async (restaurantId, itemId) => {
-    const res = await apiClient.patch(`/restaurants/${restaurantId}/menu/items/${itemId}/availability`);
+    const res = await apiClient.patch(`/admin/sellers/${restaurantId}/products/${itemId}/toggle`);
     return res.data?.data;
   },
   deleteRestaurantMenuItem: async (restaurantId, itemId) => {
-    const res = await apiClient.delete(`/restaurants/${restaurantId}/menu/items/${itemId}`);
+    const res = await apiClient.delete(`/admin/sellers/${restaurantId}/products/${itemId}`);
     return res.data;
   },
   addRestaurantCategory: async (restaurantId, payload) => {

@@ -31,9 +31,35 @@ async function updateRestaurant(req, res) {
 }
 
 async function listRestaurants(req, res) {
-  const restaurantService = require('../restaurants/restaurant.service');
-  const result = await restaurantService.listRestaurants(req.query);
+  const result = await adminService.listSellersAdmin(req.query);
   return success(res, result);
+}
+
+async function getSellerProducts(req, res) {
+  const menu = await adminService.getSellerProductsAdmin(req.params.vendorId);
+  return success(res, { menu });
+}
+
+async function toggleSellerProductAvailability(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  const listing = await adminService.toggleSellerProductAvailabilityAdmin(
+    req.user.id,
+    req.params.vendorId,
+    req.params.listingId,
+    meta
+  );
+  return success(res, { listing }, 'Product availability updated');
+}
+
+async function deleteSellerProduct(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  await adminService.deleteSellerProductAdmin(
+    req.user.id,
+    req.params.vendorId,
+    req.params.listingId,
+    meta
+  );
+  return success(res, null, 'Product deleted from store');
 }
 
 async function getAuditLogs(req, res) {
@@ -232,6 +258,9 @@ module.exports = {
   listUsers,
   updateUser,
   listRestaurants,
+  getSellerProducts,
+  toggleSellerProductAvailability,
+  deleteSellerProduct,
   updateRestaurant,
   getAuditLogs,
   getFees,

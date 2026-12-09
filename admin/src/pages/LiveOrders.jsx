@@ -2,55 +2,93 @@ import React, { useState, useMemo, useCallback } from 'react';
 import {
   ShoppingBag,
   Search,
-  Filter,
   CheckCircle,
   XCircle,
   Bike,
-  Clock,
-  Phone,
-  MapPin,
-  AlertTriangle,
-  ArrowRight,
-  Volume2,
-  FileText,
-  Receipt,
-  CreditCard,
-  CheckSquare,
-  MinusSquare,
-  ChevronRight,
-  MoreHorizontal,
-  Trash2,
   Eye,
-  DollarSign,
   RotateCcw,
   Download,
   Mail,
-  MessageSquare,
-  Printer,
+  Receipt,
+  RefreshCw,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import { formatRupees } from '../utils/formatters';
-import { Pagination } from '../components/common/Pagination';
-import { api } from '../services/api';
+import { useApp } from '@/context/AppContext';
+import { formatRupees } from '@/utils/formatters';
+import { Pagination } from '@/components/common/Pagination';
+import { api } from '@/services/api';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+
+function getOrderStatusPill(status) {
+  switch (status) {
+    case 'DELIVERED':
+      return 'bg-[#d1fae5] text-[#047857]';
+    case 'CANCELLED':
+      return 'bg-[#ffe4e8] text-[#be123c]';
+    case 'PENDING':
+      return 'bg-[#fef3c7] text-[#b45309]';
+    case 'PREPARING':
+    case 'READY':
+      return 'bg-[#dbeafe] text-[#1d4ed8]';
+    case 'OUT_FOR_DELIVERY':
+      return 'bg-[#e0f2fe] text-[#0369a1]';
+    case 'CONFIRMED':
+      return 'bg-[#ede9fe] text-[#6d28d9]';
+    default:
+      return 'bg-slate-100 text-slate-700';
+  }
+}
+
+function formatShortDate(dateValue, fallback) {
+  if (!dateValue) return fallback || '—';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return fallback || '—';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export const LiveOrders = () => {
-  const { orders, updateOrderStatus, audioChimeEnabled, setAudioChimeEnabled } = useApp();
+  const { orders, updateOrderStatus, showToast, refetchAll } = useApp();
   const [selectedFilter, setSelectedFilter] = useState('ALL');
+  const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [extraFilter, setExtraFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // New state for bulk actions and modals
   const [selectedOrders, setSelectedOrders] = useState([]);
-  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showDetailSheet, setShowDetailSheet] = useState(false);
   const [detailOrder, setDetailOrder] = useState(null);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [refundOrder, setRefundOrder] = useState(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
-  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  // Bulk selection handlers
   const toggleSelectOrder = useCallback((orderId) => {
     setSelectedOrders((prev) =>
       prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
@@ -59,8 +97,7 @@ export const LiveOrders = () => {
 
   const clearSelection = useCallback(() => setSelectedOrders([]), []);
 
-  // Refund handler
-  const handleRefund = async (order) => {
+  const handleRefund = (order) => {
     setRefundOrder(order);
     setShowRefundModal(true);
   };
@@ -75,19 +112,18 @@ export const LiveOrders = () => {
       refundTo: formData.get('refundTo'),
       notes: formData.get('notes'),
     };
-
     try {
       await api.processRefund(refundOrder.rawId || refundOrder.id, payload);
       showToast('Refund processed successfully', 'success');
       setShowRefundModal(false);
       setRefundOrder(null);
+      refetchAll?.();
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to process refund', 'error');
     }
   };
 
-  // Invoice handlers
-  const handleGenerateInvoice = async (order) => {
+  const handleGenerateInvoice = (order) => {
     setInvoiceOrder(order);
     setShowInvoiceModal(true);
   };
@@ -95,27 +131,25 @@ export const LiveOrders = () => {
   const generateInvoice = async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
-    const payload = {
-      gstNumber: formData.get('gstNumber'),
-    };
-
     try {
-      await api.generateInvoice(invoiceOrder.rawId || invoiceOrder.id, payload);
+      await api.generateInvoice(invoiceOrder.rawId || invoiceOrder.id, {
+        gstNumber: formData.get('gstNumber'),
+      });
       showToast('Invoice generated successfully', 'success');
       setShowInvoiceModal(false);
       setInvoiceOrder(null);
+      refetchAll?.();
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to generate invoice', 'error');
     }
   };
 
-  const sendInvoice = async () => {
-    if (!invoiceOrder) return;
+  const sendInvoice = async (order) => {
+    const target = order || invoiceOrder;
+    if (!target) return;
     try {
-      await api.sendInvoice(invoiceOrder.rawId || invoiceOrder.id);
+      await api.sendInvoice(target.rawId || target.id);
       showToast('Invoice sent to customer', 'success');
-      setShowInvoiceModal(false);
-      setInvoiceOrder(null);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to send invoice', 'error');
     }
@@ -127,7 +161,7 @@ export const LiveOrders = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `invoice-${order.invoice?.invoiceNumber || order.orderNumber}.pdf`;
+      a.download = `invoice-${order.invoice?.invoiceNumber || order.orderNumber || order.id}.pdf`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -138,20 +172,20 @@ export const LiveOrders = () => {
     }
   };
 
-  // Bulk actions
   const handleBulkStatusUpdate = async (status) => {
     const reason = window.prompt(`Enter reason for bulk ${status} update:`);
     if (!reason) return;
-
     try {
-      // Send rawIds (MongoDB _ids) for more reliable lookup
-      const rawIds = selectedOrders.map(id => {
-        const order = orders.find(o => o.id === id);
-        return order?.rawId || id;
+      const rawIds = selectedOrders.map((id) => {
+        const ord = orders.find((o) => o.id === id);
+        return ord?.rawId || id;
       });
       const result = await api.bulkUpdateOrderStatus(rawIds, status, reason);
-      showToast(`Bulk update completed: ${result.success.length} success, ${result.failed.length} failed`, 'success');
+      showToast(
+        `Bulk update: ${result.success?.length || 0} succeeded, ${result.failed?.length || 0} failed`
+      );
       clearSelection();
+      refetchAll?.();
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to bulk update', 'error');
     }
@@ -166,611 +200,560 @@ export const LiveOrders = () => {
     }
   };
 
-  // Detail view
   const handleViewDetail = async (order) => {
     try {
-      // Use rawId (MongoDB _id) for more reliable lookup
       const response = await api.getOrderDetail(order.rawId || order.id);
-      // Backend returns { order: {...} }, extract the order object
-      const detail = response.order || response;
-      setDetailOrder(detail);
-      setShowDetailModal(true);
-    } catch (err) {
+      setDetailOrder(response.order || response);
+      setShowDetailSheet(true);
+    } catch {
       showToast('Failed to load order details', 'error');
     }
   };
-
-  const showToast = (message, type = 'success') => {
-    setToast({ show: true, message, type });
-    setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 4000);
-  };
-
-  const filters = useMemo(
-    () => [
-      { key: 'ALL', label: 'All Orders', count: orders.length },
-      {
-        key: 'PENDING',
-        label: 'Pending',
-        count: orders.filter((o) => o.status === 'PENDING').length,
-      },
-      {
-        key: 'PREPARING',
-        label: 'Preparing',
-        count: orders.filter((o) => o.status === 'PREPARING').length,
-      },
-      {
-        key: 'OUT_FOR_DELIVERY',
-        label: 'Out for Delivery',
-        count: orders.filter((o) => o.status === 'OUT_FOR_DELIVERY').length,
-      },
-      {
-        key: 'DELIVERED',
-        label: 'Delivered',
-        count: orders.filter((o) => o.status === 'DELIVERED').length,
-      },
-      {
-        key: 'CANCELLED',
-        label: 'Cancelled',
-        count: orders.filter((o) => o.status === 'CANCELLED').length,
-      },
-    ],
-    [orders]
-  );
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return orders.filter((order) => {
       const matchesFilter = selectedFilter === 'ALL' || order.status === selectedFilter;
+      const matchesPayment =
+        paymentFilter === 'ALL' ||
+        String(order.paymentMethod || '').toUpperCase() === paymentFilter;
+      const matchesExtra =
+        extraFilter === 'ALL' ||
+        (extraFilter === 'REFUND' && order.refund?.status && order.refund.status !== 'NONE') ||
+        (extraFilter === 'NO_INVOICE' &&
+          (order.invoice?.status || 'NOT_GENERATED') === 'NOT_GENERATED');
+      const sellerTitle = order.sellerName || order.restaurantName || '';
       const matchesSearch =
         !q ||
         (order.id || '').toLowerCase().includes(q) ||
         (order.customerName || '').toLowerCase().includes(q) ||
         (order.customerPhone || '').includes(q) ||
-        (order.restaurantName || '').toLowerCase().includes(q);
-      return matchesFilter && matchesSearch;
+        sellerTitle.toLowerCase().includes(q);
+      return matchesFilter && matchesPayment && matchesExtra && matchesSearch;
     });
-  }, [orders, selectedFilter, searchQuery]);
+  }, [orders, selectedFilter, paymentFilter, extraFilter, searchQuery]);
 
   const paginatedOrders = useMemo(() => {
     const start = (page - 1) * pageSize;
     return filteredOrders.slice(start, start + pageSize);
   }, [filteredOrders, page, pageSize]);
 
-  const toggleSelectAll = useCallback(() => {
-    if (selectedOrders.length === paginatedOrders.length) {
-      setSelectedOrders([]);
+  const allOnPageSelected =
+    paginatedOrders.length > 0 && paginatedOrders.every((o) => selectedOrders.includes(o.id));
+
+  const toggleSelectAll = () => {
+    if (allOnPageSelected) {
+      setSelectedOrders((prev) => prev.filter((id) => !paginatedOrders.some((o) => o.id === id)));
     } else {
-      setSelectedOrders(paginatedOrders.map((o) => o.id));
+      setSelectedOrders((prev) => [...new Set([...prev, ...paginatedOrders.map((o) => o.id)])]);
     }
-  }, [selectedOrders, paginatedOrders]);
-
-  const handleFilterChange = (key) => {
-    setSelectedFilter(key);
-    setPage(1);
-  };
-
-  const handleSearchChange = (e) => {
-    setSearchQuery(e.target.value);
-    setPage(1);
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Toast Notification */}
-      {toast.show && (
-        <div
-          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-lg transition-all ${
-            toast.type === 'success'
-              ? 'bg-emerald-500/90 text-white'
-              : 'bg-rose-500/90 text-white'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
-
-      {/* Header with Bulk Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight">Live Order Dispatch</h2>
-          <p className="text-xs text-slate-400">
-            Real-time order statuses, rider assignment, and customer fulfillment controls
-          </p>
+    <div className="space-y-4">
+      {/* Main Clean White Sheet */}
+      <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              All Orders
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {filteredOrders.length} {filteredOrders.length === 1 ? 'order' : 'orders'} synced
+            </p>
+          </div>
+          <Button onClick={() => refetchAll?.()} className="rounded-xl px-4 h-10 text-xs font-bold">
+            <RefreshCw className="size-3.5" />
+            <span>Sync Orders</span>
+          </Button>
         </div>
 
-        {/* Bulk Actions Bar */}
-        {selectedOrders.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 bg-slate-900/50 border border-orange-500/30 rounded-xl p-3 w-full sm:w-auto">
-            <span className="text-xs font-semibold text-orange-400 mr-2">
-              {selectedOrders.length} selected
-            </span>
-            <button
-              onClick={() => handleBulkStatusUpdate('PREPARING')}
-              className="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold transition"
+        {/* Search Left + Pill Dropdowns Right */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative w-full lg:max-w-sm">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+            <Input
+              placeholder="Search..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 rounded-full bg-[#f7fbfa] border-[#e2ece8] pl-10 text-xs sm:text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Select
+              value={selectedFilter}
+              onValueChange={(val) => {
+                setSelectedFilter(val);
+                setPage(1);
+              }}
             >
+              <SelectTrigger className="h-9 w-auto min-w-[140px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
+                <SelectValue placeholder="Order status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Status ({orders.length})</SelectItem>
+                <SelectItem value="PENDING">Pending</SelectItem>
+                <SelectItem value="PREPARING">Preparing</SelectItem>
+                <SelectItem value="OUT_FOR_DELIVERY">Out for Delivery</SelectItem>
+                <SelectItem value="DELIVERED">Delivered</SelectItem>
+                <SelectItem value="CANCELLED">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={paymentFilter}
+              onValueChange={(val) => {
+                setPaymentFilter(val);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[130px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
+                <SelectValue placeholder="Payment" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Payments</SelectItem>
+                <SelectItem value="ONLINE">Online</SelectItem>
+                <SelectItem value="COD">COD</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={extraFilter}
+              onValueChange={(val) => {
+                setExtraFilter(val);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[145px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
+                <SelectValue placeholder="Filter" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Invoices</SelectItem>
+                <SelectItem value="NO_INVOICE">No Invoice Yet</SelectItem>
+                <SelectItem value="REFUND">Refund Activity</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {selectedOrders.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#cde5dd] bg-[#eefaf6] p-3">
+            <Badge variant="default">{selectedOrders.length} selected</Badge>
+            <Button size="sm" variant="outline" onClick={() => handleBulkStatusUpdate('PREPARING')}>
               Mark Preparing
-            </button>
-            <button
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
               onClick={() => handleBulkStatusUpdate('OUT_FOR_DELIVERY')}
-              className="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold transition"
             >
               Mark Out for Delivery
-            </button>
-            <button
-              onClick={() => handleBulkStatusUpdate('DELIVERED')}
-              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold transition"
-            >
+            </Button>
+            <Button size="sm" onClick={() => handleBulkStatusUpdate('DELIVERED')}>
               Mark Delivered
-            </button>
-            <button
-              onClick={handleBulkRefund}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition"
-            >
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleBulkRefund}>
               Refund
-            </button>
-            <button
-              onClick={clearSelection}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-semibold transition"
-            >
+            </Button>
+            <Button size="sm" variant="ghost" onClick={clearSelection}>
               Clear
-            </button>
+            </Button>
           </div>
         )}
 
-        <div className="flex items-center gap-3">
-          {/* Advanced Filters Dropdown */}
-          <div className="relative group">
-            <button className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 hover:text-slate-200 transition">
-              <Filter size={14} />
-              <span>Filters</span>
-              <ChevronRight size={12} />
-            </button>
-            <div className="absolute right-0 top-full mt-2 w-64 bg-slate-900 border border-slate-800 rounded-xl p-3 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 shadow-xl">
-              <p className="text-xs font-semibold text-slate-400 mb-2">Advanced Filters</p>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input type="checkbox" className="rounded border-slate-700 text-orange-500 focus:ring-orange-500" />
-                  Only COD Orders
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input type="checkbox" className="rounded border-slate-700 text-orange-500 focus:ring-orange-500" />
-                  Has Refund Pending
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input type="checkbox" className="rounded border-slate-700 text-orange-500 focus:ring-orange-500" />
-                  Invoice Not Generated
-                </label>
-              </div>
+        {/* Clean Minimalist Orders Table */}
+        <div className="rounded-2xl border border-[#edf4f1] overflow-hidden">
+          {filteredOrders.length === 0 ? (
+            <div className="py-14 text-center space-y-2">
+              <ShoppingBag className="mx-auto size-10 text-slate-300" />
+              <p className="text-sm font-semibold text-slate-700">No orders found</p>
+              <p className="text-xs text-slate-500">
+                Try changing the search query or filter dropdowns.
+              </p>
             </div>
-          </div>
-
-          <div className="relative">
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              placeholder="Filter by Order ID, name, phone..."
-              value={searchQuery}
-              onChange={handleSearchChange}
-              className="bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-orange-500 transition w-64"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-800/80">
-        {filters.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => handleFilterChange(f.key)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-2 cursor-pointer ${
-              selectedFilter === f.key
-                ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/20'
-                : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            <span>{f.label}</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                selectedFilter === f.key
-                  ? 'bg-orange-600 text-white'
-                  : 'bg-slate-800 text-slate-400'
-              }`}
-            >
-              {f.count}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {/* Orders Grid / List */}
-      <div className="grid grid-cols-1 gap-4">
-        {filteredOrders.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl bg-slate-900/40 border border-slate-800">
-            <ShoppingBag className="mx-auto text-slate-600 mb-2" size={36} />
-            <p className="text-sm font-semibold text-slate-300">No orders found in this view</p>
-            <p className="text-xs text-slate-500">Try changing the search query or status filter.</p>
-          </div>
-        ) : (
-          paginatedOrders.map((order) => (
-            <div
-              key={order.id}
-              className={`p-5 rounded-2xl bg-slate-900/80 border transition space-y-4 shadow-xl ${
-                selectedOrders.includes(order.id)
-                  ? 'border-orange-500/50 ring-1 ring-orange-500/30'
-                  : 'border-slate-800 hover:border-slate-700'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                <div className="flex items-center gap-3">
-                  {/* Selection Checkbox */}
-                  <label className="flex items-center cursor-pointer">
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-[#f8fcfb] hover:bg-[#f8fcfb]">
+                  <TableHead className="w-10">
                     <input
                       type="checkbox"
-                      checked={selectedOrders.includes(order.id)}
-                      onChange={() => toggleSelectOrder(order.id)}
-                      className="w-4 h-4 rounded border-slate-700 text-orange-500 focus:ring-orange-500"
+                      checked={allOnPageSelected}
+                      onChange={toggleSelectAll}
+                      className="size-4 rounded border-slate-300 accent-[#044e4a] cursor-pointer"
+                      aria-label="Select all orders on page"
                     />
-                  </label>
-                  <span className="font-mono text-sm font-bold text-orange-400 bg-orange-500/10 px-2.5 py-1 rounded-lg border border-orange-500/20">
-                    {order.id}
-                  </span>
-                  <div>
-                    <h4 className="text-sm font-bold text-white">{order.restaurantName}</h4>
-                    <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                      <span>Customer: {order.customerName}</span>
-                      <span>•</span>
-                      <Phone size={12} className="text-slate-500" />
-                      <span>{order.customerPhone}</span>
-                    </p>
-                  </div>
-                </div>
+                  </TableHead>
+                  <TableHead>ID</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Seller</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Payment</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {paginatedOrders.map((order) => {
+                  const isSelected = selectedOrders.includes(order.id);
+                  const sellerLabel = order.sellerName || order.restaurantName || 'Seller Partner';
 
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <p className="text-sm font-extrabold text-white">{formatRupees(order.totalAmount)}</p>
-                    <p className="text-[11px] text-slate-400 uppercase font-mono">
-                      {order.paymentMethod}
-                    </p>
-                  </div>
-
-                  <span
-                    className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                      order.status === 'PREPARING'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                        : order.status === 'PENDING'
-                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                        : order.status === 'OUT_FOR_DELIVERY'
-                        ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                        : order.status === 'DELIVERED'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {order.status}
-                  </span>
-                </div>
-              </div>
-
-              {/* Order Details & Items */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                {/* Items */}
-                <div className="space-y-1.5 md:col-span-2">
-                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Order Items
-                  </p>
-                  <div className="space-y-1">
-                    {order.items.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between py-1 border-b border-slate-800/40"
-                      >
-                        <span className="text-slate-200">
-                          <span className="font-bold text-orange-400">{item.qty}x</span> {item.name}
+                  return (
+                    <TableRow key={order.id} data-state={isSelected ? 'selected' : undefined}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOrder(order.id)}
+                          className="size-4 rounded border-slate-300 accent-[#044e4a] cursor-pointer"
+                          aria-label={`Select order ${order.id}`}
+                        />
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-bold text-[#044e4a]">
+                        #{String(order.id || '').slice(-6)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2.5 min-w-[150px]">
+                          <Avatar className="size-8 border border-[#e2ece8]">
+                            <AvatarFallback className="text-[11px]">
+                              {(order.customerName?.[0] || 'C').toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate max-w-[150px]">
+                              {order.customerName}
+                            </p>
+                            <p className="text-[11px] text-slate-400">{order.customerPhone}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs font-medium text-slate-700 max-w-[150px] truncate">
+                        {sellerLabel}
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap',
+                            getOrderStatusPill(order.status)
+                          )}
+                        >
+                          {order.status}
                         </span>
-                        <span className="text-slate-400">{formatRupees(item.price * item.qty)}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-slate-400 pt-1">
-                    <MapPin size={13} className="text-slate-500 shrink-0" />
-                    <span className="text-[11px] text-slate-300">{order.address}</span>
-                  </div>
-                </div>
-
-                {/* Rider Info & Actions */}
-                <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col justify-between">
-                  <div>
-                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Bike size={13} className="text-blue-400" />
-                      Delivery Partner
-                    </p>
-                    <p className="text-xs font-bold text-slate-200 mt-1">{order.riderName}</p>
-                    <p className="text-[11px] text-slate-500">{order.riderPhone}</p>
-                  </div>
-
-                  {/* Operational Status Action Buttons */}
-                  <div className="pt-3 border-t border-slate-800/60 mt-3 flex items-center gap-2">
-                    {order.status === 'PENDING' && (
-                      <>
-                        <button
-                          onClick={() => updateOrderStatus(order.id, 'PREPARING')}
-                          className="w-full py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs transition cursor-pointer"
-                        >
-                          Accept & Prep
-                        </button>
-                        <button
-                          onClick={() => {
-                            const reason = window.prompt('Enter cancellation reason:', 'Kitchen out of stock');
-                            if (reason) updateOrderStatus(order.id, 'CANCELLED', reason);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-rose-400 font-semibold text-xs transition cursor-pointer"
-                          title="Force Cancel Order"
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
-
-                    {order.status === 'PREPARING' && (
-                      <div className="space-y-2">
-                        <button
-                          onClick={() => updateOrderStatus(order.id, 'OUT_FOR_DELIVERY')}
-                          className="w-full py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Bike size={14} />
-                          <span>Handover to Rider</span>
-                        </button>
-                        <button
-                          onClick={() => {
-                            const reason = window.prompt('Enter cancellation reason:', 'Kitchen out of stock');
-                            if (reason) updateOrderStatus(order.id, 'CANCELLED', reason);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-rose-400 font-semibold text-xs transition cursor-pointer"
-                          title="Force Cancel Order"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    )}
-
-                    {order.status === 'OUT_FOR_DELIVERY' && (
-                      <div className="space-y-2">
-                        <button
-                          onClick={() => updateOrderStatus(order.id, 'DELIVERED')}
-                          className="w-full py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <CheckCircle size={14} />
-                          <span>Confirm Delivered</span>
-                        </button>
-                        <button
-                          onClick={() => {
-                            const reason = window.prompt('Enter cancellation reason:', 'Customer unreachable');
-                            if (reason) updateOrderStatus(order.id, 'CANCELLED', reason);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-rose-400 font-semibold text-xs transition cursor-pointer"
-                          title="Force Cancel Order"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    )}
-
-                    {order.status === 'DELIVERED' && (
-                      <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-                        <CheckCircle size={14} /> Fulfilled successfully
-                      </span>
-                    )}
-
-                    {order.status === 'CANCELLED' && (
-                      <span className="text-[11px] text-rose-400 font-semibold flex items-center gap-1">
-                        <XCircle size={14} /> Order Cancelled
-                      </span>
-                    )}
-
-                    {/* Admin Action Buttons - Available for all statuses except cancelled */}
-                    {order.status !== 'CANCELLED' && (
-                      <div className="pt-2 border-t border-slate-800/60 mt-2 space-y-2">
-                        <button
-                          onClick={() => handleViewDetail(order)}
-                          className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer border border-slate-700"
-                        >
-                          <Eye size={14} />
-                          <span>View Details</span>
-                        </button>
-                        {order.status === 'DELIVERED' && order.payment?.status === 'paid' && order.refund?.status === 'NONE' && (
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center rounded-full bg-[#f1f5f4] px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {order.paymentMethod}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-600 whitespace-nowrap">
+                        {formatShortDate(order.createdAt, order.placedAt)}
+                      </TableCell>
+                      <TableCell className="font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatRupees(order.totalAmount)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
                           <button
-                            onClick={() => handleRefund(order)}
-                            className="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            type="button"
+                            onClick={() => handleViewDetail(order)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
+                            title="View full order details"
                           >
-                            <RotateCcw size={14} />
-                            <span>Process Refund</span>
+                            <Eye className="size-4" />
                           </button>
-                        )}
-                        {order.status === 'DELIVERED' && order.invoice?.status === 'NOT_GENERATED' && (
-                          <button
-                            onClick={() => handleGenerateInvoice(order)}
-                            className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer border border-slate-700"
-                          >
-                            <Receipt size={14} />
-                            <span>Generate Invoice</span>
-                          </button>
-                        )}
-                        {order.invoice?.status === 'GENERATED' && (
-                          <button
-                            onClick={sendInvoice}
-                            className="w-full py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Mail size={14} />
-                            <span>Send Invoice</span>
-                          </button>
-                        )}
-                        {order.invoice?.status === 'GENERATED' && (
-                          <button
-                            onClick={() => handleDownloadInvoice(order)}
-                            className="w-full py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Download size={14} />
-                            <span>Download Invoice</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))
-        )}
+
+                          {order.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => updateOrderStatus(order.id, 'PREPARING')}
+                              className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+                              title="Accept & Mark Preparing"
+                            >
+                              <CheckCircle className="size-4" />
+                            </button>
+                          )}
+
+                          {order.status === 'PREPARING' && (
+                            <button
+                              type="button"
+                              onClick={() => updateOrderStatus(order.id, 'OUT_FOR_DELIVERY')}
+                              className="rounded-lg p-1.5 text-sky-600 hover:bg-sky-50 transition cursor-pointer"
+                              title="Handover to Rider"
+                            >
+                              <Bike className="size-4" />
+                            </button>
+                          )}
+
+                          {order.status === 'OUT_FOR_DELIVERY' && (
+                            <button
+                              type="button"
+                              onClick={() => updateOrderStatus(order.id, 'DELIVERED')}
+                              className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                              title="Mark Delivered"
+                            >
+                              <CheckCircle className="size-4" />
+                            </button>
+                          )}
+
+                          {order.status === 'DELIVERED' &&
+                            order.invoice?.status === 'NOT_GENERATED' && (
+                              <button
+                                type="button"
+                                onClick={() => handleGenerateInvoice(order)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
+                                title="Generate Invoice"
+                              >
+                                <Receipt className="size-4" />
+                              </button>
+                            )}
+
+                          {order.invoice?.status === 'GENERATED' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => sendInvoice(order)}
+                                className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                                title="Send Invoice"
+                              >
+                                <Mail className="size-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadInvoice(order)}
+                                className="rounded-lg p-1.5 text-[#044e4a] hover:bg-[#eefaf6] transition cursor-pointer"
+                                title="Download Invoice PDF"
+                              >
+                                <Download className="size-4" />
+                              </button>
+                            </>
+                          )}
+
+                          {order.status === 'DELIVERED' &&
+                            order.payment?.status === 'paid' &&
+                            order.refund?.status === 'NONE' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRefund(order)}
+                                className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+                                title="Process Refund"
+                              >
+                                <RotateCcw className="size-4" />
+                              </button>
+                            )}
+
+                          {['PENDING', 'PREPARING', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reason = window.prompt(
+                                  'Enter cancellation reason:',
+                                  'Item unavailable'
+                                );
+                                if (reason) updateOrderStatus(order.id, 'CANCELLED', reason);
+                              }}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                              title="Cancel Order"
+                            >
+                              <XCircle className="size-4" />
+                            </button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </div>
 
-      {/* Detail Modal */}
-      {showDetailModal && detailOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
-              <h3 className="text-lg font-bold text-white">Order Details</h3>
-              <div className="flex items-center gap-2">
-                {detailOrder.invoice?.status === 'GENERATED' && (
-                  <button
-                    onClick={() => handleDownloadInvoice(detailOrder)}
-                    className="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Download size={14} />
-                    <span>Download</span>
-                  </button>
-                )}
-                <button
-                  onClick={() => { setShowDetailModal(false); setDetailOrder(null); }}
-                  className="text-slate-400 hover:text-white text-2xl"
-                >
-                  &times;
-                </button>
-              </div>
-            </div>
-            <div className="p-5 space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div><span className="text-slate-400">Order ID:</span> <span className="text-white font-mono ml-2">{detailOrder._id || detailOrder.id}</span></div>
-                <div><span className="text-slate-400">Order Number:</span> <span className="text-white font-mono ml-2">{detailOrder.orderNumber}</span></div>
-                <div><span className="text-slate-400">Status:</span> <span className="text-white ml-2">{detailOrder.orderStatus || detailOrder.status}</span></div>
-                <div><span className="text-slate-400">Payment:</span> <span className="text-white ml-2">{detailOrder.paymentMethod || detailOrder.payment?.method}</span></div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Customer:</span> 
-                  <span className="text-white ml-2">
-                    {detailOrder.user?.name || detailOrder.customerName || 'N/A'} - 
-                    {detailOrder.user?.phone || detailOrder.customerPhone || 'N/A'}
-                  </span>
+      {/* Order Detail Slide-Over Sheet */}
+      <Sheet open={showDetailSheet} onOpenChange={setShowDetailSheet}>
+        <SheetContent side="right" className="max-w-xl overflow-y-auto p-0">
+          {detailOrder && (
+            <>
+              <SheetHeader className="bg-[#f6fbf9]">
+                <div className="flex items-center justify-between pr-8">
+                  <div>
+                    <SheetTitle>
+                      Order #{detailOrder.orderNumber || detailOrder._id || detailOrder.id}
+                    </SheetTitle>
+                    <SheetDescription>
+                      Complete order metadata, items, fulfillment, and timeline
+                    </SheetDescription>
+                  </div>
+                  {detailOrder.invoice?.status === 'GENERATED' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDownloadInvoice(detailOrder)}
+                    >
+                      <Download className="size-3.5" />
+                      PDF
+                    </Button>
+                  )}
                 </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Restaurant:</span> 
-                  <span className="text-white ml-2">
-                    {detailOrder.restaurant?.name || detailOrder.vendorId?.name || detailOrder.restaurantName || 'N/A'}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Address:</span> 
-                  <span className="text-white ml-2">
-                    {detailOrder.deliveryAddress?.line1 || ''} {detailOrder.deliveryAddress?.city || ''}
-                    {detailOrder.address || ''}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Rider:</span> 
-                  <span className="text-white ml-2">
-                    {detailOrder.deliveryPartner?.name || detailOrder.riderName || 'N/A'} - 
-                    {detailOrder.deliveryPartner?.phone || detailOrder.riderPhone || 'N/A'}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Total:</span> 
-                  <span className="text-white font-bold ml-2">
-                    {formatRupees(detailOrder.totalAmount || detailOrder.pricing?.totalPaise || 0)}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Invoice:</span> 
-                  <span className="text-white ml-2 capitalize">
-                    {detailOrder.invoice?.status?.toLowerCase() || 'not_generated'}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400">Refund:</span> 
-                  <span className="text-white ml-2 capitalize">
-                    {detailOrder.refund?.status?.toLowerCase() || 'none'}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Items</h4>
-                <div className="space-y-1">
-                  {(detailOrder.items || []).map((item, idx) => {
-                    const itemName = item.menuItem?.name || item.itemId?.name || item.name || item.product?.name || 'Item';
-                    const itemPrice = item.pricePaise || item.price || item.menuItem?.price || item.itemId?.price || 0;
-                    const itemQty = item.quantity || item.qty || 1;
-                    return (
-                      <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-800/40 text-xs">
-                        <span className="text-slate-200"><span className="font-bold text-orange-400">{itemQty}x</span> {itemName}</span>
-                        <span className="text-slate-400">{formatRupees(itemPrice * itemQty)}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Timeline</h4>
-                <div className="space-y-2">
-                  {(detailOrder.timeline || []).map((t, idx) => (
-                    <div key={idx} className="flex items-start gap-2 text-[11px] text-slate-300">
-                      <span className="text-slate-500 font-mono shrink-0">{new Date(t.at).toLocaleString()}</span>
-                      <span className="font-semibold text-orange-400">{t.status}</span>
-                      <span className="text-slate-500">by {t.actor?.role} ({t.actor?.id})</span>
-                      {t.reason && <span className="text-slate-400">- {t.reason}</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+              </SheetHeader>
 
-      {/* Refund Modal */}
-      {showRefundModal && refundOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <form onSubmit={processRefund} className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-white mb-4">Process Refund</h3>
-            <p className="text-xs text-slate-400 mb-4">Order: {refundOrder.id} - {refundOrder.customerName}</p>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Refund Amount (Paise)</label>
-                <input
-                  type="number"
-                  name="amountPaise"
-                  required
-                  min="1"
-                  max={refundOrder.pricing?.totalPaise || refundOrder.totalAmount * 100}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-orange-500 transition"
-                />
+              <div className="p-5 space-y-5 text-xs">
+                <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4">
+                  <div>
+                    <p className="text-slate-400 font-semibold">Status</p>
+                    <p className="mt-0.5 font-bold text-slate-900">
+                      {detailOrder.orderStatus || detailOrder.status}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-400 font-semibold">Payment</p>
+                    <p className="mt-0.5 font-bold text-slate-900">
+                      {detailOrder.paymentMethod || detailOrder.payment?.method}
+                    </p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-slate-400 font-semibold">Customer</p>
+                    <p className="mt-0.5 font-bold text-slate-900">
+                      {detailOrder.user?.name || detailOrder.customerName || 'N/A'} ·{' '}
+                      {detailOrder.user?.phone || detailOrder.customerPhone || 'N/A'}
+                    </p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-slate-400 font-semibold">Seller</p>
+                    <p className="mt-0.5 font-bold text-slate-900">
+                      {detailOrder.restaurant?.name ||
+                        detailOrder.vendorId?.name ||
+                        detailOrder.restaurantName ||
+                        'N/A'}
+                    </p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-slate-400 font-semibold">Delivery Address</p>
+                    <p className="mt-0.5 text-slate-700">
+                      {detailOrder.deliveryAddress?.line1 || ''}{' '}
+                      {detailOrder.deliveryAddress?.city || ''} {detailOrder.address || ''}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-400 font-semibold">Total</p>
+                    <p className="mt-0.5 text-sm font-extrabold text-[#044e4a]">
+                      {formatRupees(detailOrder.totalAmount || detailOrder.pricing?.totalPaise || 0)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-400 font-semibold">Invoice / Refund</p>
+                    <p className="mt-0.5 font-semibold text-slate-800 capitalize">
+                      {detailOrder.invoice?.status?.toLowerCase() || 'not_generated'} /{' '}
+                      {detailOrder.refund?.status?.toLowerCase() || 'none'}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Items
+                  </h4>
+                  <div className="divide-y divide-[#edf4f1] rounded-xl border border-[#e2ece8] px-3">
+                    {(detailOrder.items || []).map((item, idx) => {
+                      const itemName =
+                        item.menuItem?.name ||
+                        item.itemId?.name ||
+                        item.name ||
+                        item.product?.name ||
+                        'Item';
+                      const itemPrice =
+                        item.pricePaise ||
+                        item.price ||
+                        item.menuItem?.price ||
+                        item.itemId?.price ||
+                        0;
+                      const itemQty = item.quantity || item.qty || 1;
+                      return (
+                        <div key={idx} className="flex items-center justify-between py-2">
+                          <span className="text-slate-800">
+                            <strong className="text-[#044e4a]">{itemQty}x</strong> {itemName}
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {formatRupees(itemPrice * itemQty)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Timeline
+                  </h4>
+                  <div className="space-y-2">
+                    {(detailOrder.timeline || []).length === 0 ? (
+                      <p className="text-slate-400">No timeline events recorded yet.</p>
+                    ) : (
+                      (detailOrder.timeline || []).map((t, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-[#edf4f1] bg-[#fafdfc] px-3 py-2 flex flex-wrap items-center gap-2 text-[11px]"
+                        >
+                          <span className="font-mono text-slate-400">
+                            {new Date(t.at).toLocaleString()}
+                          </span>
+                          <Badge variant="secondary">{t.status}</Badge>
+                          <span className="text-slate-600">
+                            by {t.actor?.role} {t.reason ? `— ${t.reason}` : ''}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Reason</label>
-                <textarea
-                  name="reason"
-                  required
-                  rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-orange-500 transition"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Reason Code</label>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Refund Dialog */}
+      <Dialog
+        open={showRefundModal}
+        onOpenChange={(open) => {
+          setShowRefundModal(open);
+          if (!open) setRefundOrder(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Process Refund</DialogTitle>
+            <DialogDescription>
+              Order: {refundOrder?.id} — {refundOrder?.customerName}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={processRefund} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Refund Amount (Paise)</Label>
+              <Input
+                type="number"
+                name="amountPaise"
+                required
+                min="1"
+                max={refundOrder?.pricing?.totalPaise || (refundOrder?.totalAmount || 0) * 100}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Reason</Label>
+              <Textarea name="reason" required rows={3} />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Reason Code</Label>
                 <select
                   name="reasonCode"
                   required
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-orange-500 transition"
+                  className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
                 >
                   <option value="QUALITY">Quality Issue</option>
                   <option value="LATE_DELIVERY">Late Delivery</option>
@@ -782,83 +765,77 @@ export const LiveOrders = () => {
                   <option value="OTHER">Other</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Refund To</label>
+              <div className="space-y-1.5">
+                <Label>Refund To</Label>
                 <select
                   name="refundTo"
                   required
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-orange-500 transition"
+                  className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
                 >
                   <option value="ORIGINAL">Original Payment Method</option>
                   <option value="WALLET">Customer Wallet</option>
                   <option value="BANK_TRANSFER">Bank Transfer</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Notes (Optional)</label>
-                <textarea
-                  name="notes"
-                  rows={2}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-orange-500 transition"
-                />
-              </div>
             </div>
-            <div className="flex gap-3 mt-6 pt-4 border-t border-slate-800">
-              <button
+            <div className="space-y-1.5">
+              <Label>Notes (Optional)</Label>
+              <Textarea name="notes" rows={2} />
+            </div>
+            <DialogFooter>
+              <Button
                 type="button"
-                onClick={() => { setShowRefundModal(false); setRefundOrder(null); }}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
+                variant="outline"
+                onClick={() => {
+                  setShowRefundModal(false);
+                  setRefundOrder(null);
+                }}
               >
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-xs font-semibold shadow-lg shadow-orange-500/20 transition"
-              >
-                Process Refund
-              </button>
-            </div>
+              </Button>
+              <Button type="submit">Process Refund</Button>
+            </DialogFooter>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* Invoice Modal */}
-      {showInvoiceModal && invoiceOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <form onSubmit={generateInvoice} className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-white mb-4">Generate Invoice</h3>
-            <p className="text-xs text-slate-400 mb-4">Order: {invoiceOrder.id} - {invoiceOrder.customerName}</p>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Customer GSTIN (Optional)</label>
-                <input
-                  type="text"
-                  name="gstNumber"
-                  placeholder="Enter GSTIN"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-orange-500 transition"
-                />
-              </div>
+      {/* Invoice Dialog */}
+      <Dialog
+        open={showInvoiceModal}
+        onOpenChange={(open) => {
+          setShowInvoiceModal(open);
+          if (!open) setInvoiceOrder(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Generate Invoice</DialogTitle>
+            <DialogDescription>
+              Order: {invoiceOrder?.id} — {invoiceOrder?.customerName}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={generateInvoice} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Customer GSTIN (Optional)</Label>
+              <Input type="text" name="gstNumber" placeholder="Enter GSTIN" />
             </div>
-            <div className="flex gap-3 mt-6 pt-4 border-t border-slate-800">
-              <button
+            <DialogFooter>
+              <Button
                 type="button"
-                onClick={() => { setShowInvoiceModal(false); setInvoiceOrder(null); }}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
+                variant="outline"
+                onClick={() => {
+                  setShowInvoiceModal(false);
+                  setInvoiceOrder(null);
+                }}
               >
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-xs font-semibold shadow-lg shadow-emerald-500/20 transition"
-              >
-                Generate Invoice
-              </button>
-            </div>
+              </Button>
+              <Button type="submit">Generate Invoice</Button>
+            </DialogFooter>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* Pagination */}
       <Pagination
         currentPage={page}
         totalItems={filteredOrders.length}

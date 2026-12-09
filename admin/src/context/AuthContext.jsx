@@ -2,7 +2,19 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { api, apiClient } from '../services/api';
 import { signInWithGoogle, signOutFirebase } from '../lib/firebase';
 
-const AuthContext = createContext(null);
+const DEFAULT_AUTH_STATE = {
+  user: null,
+  token: null,
+  loading: false,
+  isAuthenticated: false,
+  isAdmin: false,
+  loginWithGoogle: async () => ({ success: false, message: 'Auth context unavailable.' }),
+  logout: async () => {},
+};
+
+const AuthContext =
+  globalThis.__vendraAdminAuthContext ||
+  (globalThis.__vendraAdminAuthContext = createContext(DEFAULT_AUTH_STATE));
 
 const ADMIN_ROLES = [
   'admin',
@@ -166,4 +178,4 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () => useContext(AuthContext) || DEFAULT_AUTH_STATE;

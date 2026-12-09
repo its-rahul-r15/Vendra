@@ -1,12 +1,37 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { History, Shield, User, Clock, Search, RefreshCw, CheckCircle2 } from 'lucide-react';
-import { api } from '../services/api';
-import { Pagination } from '../components/common/Pagination';
+import { Search, RefreshCw } from 'lucide-react';
+import { api } from '@/services/api';
+import { Pagination } from '@/components/common/Pagination';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
+function formatShortDate(dateValue) {
+  if (!dateValue) return 'Recent';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return 'Recent';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export const AuditLogs = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [resourceFilter, setResourceFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -16,7 +41,7 @@ export const AuditLogs = () => {
       const data = await api.getAuditLogs({ limit: 100 });
       setLogs(Array.isArray(data) ? data : []);
     } catch {
-      // Fallback
+      // ignore
     } finally {
       setLoading(false);
     }
@@ -26,126 +51,157 @@ export const AuditLogs = () => {
     loadLogs();
   }, []);
 
+  const resources = useMemo(
+    () => [...new Set(logs.map((l) => l.resource).filter(Boolean))],
+    [logs]
+  );
+
   const filteredLogs = useMemo(() => {
     const s = search.toLowerCase().trim();
-    if (!s) return logs;
     return logs.filter((log) => {
-      return (
+      const matchRes = resourceFilter === 'ALL' || log.resource === resourceFilter;
+      const matchSearch =
+        !s ||
         (log.action || '').toLowerCase().includes(s) ||
         (log.resource || '').toLowerCase().includes(s) ||
         (log.admin?.name || '').toLowerCase().includes(s) ||
         (log.admin?.email || '').toLowerCase().includes(s) ||
-        (log.ipAddress || '').includes(s)
-      );
+        (log.ipAddress || '').includes(s);
+      return matchRes && matchSearch;
     });
-  }, [logs, search]);
+  }, [logs, search, resourceFilter]);
 
   const paginatedLogs = useMemo(() => {
     const start = (page - 1) * pageSize;
     return filteredLogs.slice(start, start + pageSize);
   }, [filteredLogs, page, pageSize]);
 
-  const handleSearchChange = (e) => {
-    setSearch(e.target.value);
-    setPage(1);
-  };
-
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight">System Audit Trail</h2>
-          <p className="text-xs text-slate-400">
-            Immutable log of all administrative actions, fee modifications, and status overrides
-          </p>
+    <div className="space-y-4">
+      <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              System Audit Logs
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Immutable trail of administrative actions, fee edits, and overrides
+            </p>
+          </div>
+          <Button onClick={loadLogs} className="rounded-xl h-10 text-xs font-bold">
+            <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Logs</span>
+          </Button>
         </div>
 
-        <button
-          onClick={loadLogs}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition self-start sm:self-auto cursor-pointer"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Logs</span>
-        </button>
-      </div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative w-full lg:max-w-sm">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+            <Input
+              placeholder="Search..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 rounded-full bg-[#f7fbfa] border-[#e2ece8] pl-10 text-xs sm:text-sm"
+            />
+          </div>
 
-      {/* Search */}
-      <div className="relative w-full sm:w-80">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Filter logs by action, admin, entity..."
-          value={search}
-          onChange={handleSearchChange}
-          className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-orange-500"
-        />
-      </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Select
+              value={resourceFilter}
+              onValueChange={(val) => {
+                setResourceFilter(val);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[145px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
+                <SelectValue placeholder="Resource" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Resources</SelectItem>
+                {resources.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-      {/* Logs Table */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-xl">
-        <table className="w-full text-left text-xs text-slate-300">
-          <thead className="bg-slate-950/70 text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-800">
-            <tr>
-              <th className="px-5 py-3.5">Action</th>
-              <th className="px-5 py-3.5">Admin Actor</th>
-              <th className="px-5 py-3.5">Resource Target</th>
-              <th className="px-5 py-3.5">IP & Metadata</th>
-              <th className="px-5 py-3.5 text-right">Timestamp</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/80">
-            {filteredLogs.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="p-8 text-center text-slate-500">
-                  No audit logs recorded yet. All administrative operations will be logged here.
-                </td>
-              </tr>
-            ) : (
-              paginatedLogs.map((log, idx) => (
-                <tr key={log._id || idx} className="hover:bg-slate-800/40 transition">
-                  <td className="px-5 py-3.5">
-                    <span className="font-mono text-[11px] font-bold text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
-                      {log.action}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-bold text-slate-300">
-                        {log.admin?.name ? log.admin.name[0] : 'A'}
+        <div className="rounded-2xl border border-[#edf4f1] overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-[#f8fcfb] hover:bg-[#f8fcfb]">
+                <TableHead>ID</TableHead>
+                <TableHead>Admin Actor</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Resource Target</TableHead>
+                <TableHead>IP Address</TableHead>
+                <TableHead className="text-right">Date</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredLogs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-12 text-center text-slate-500">
+                    No audit logs recorded yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                paginatedLogs.map((log, idx) => (
+                  <TableRow key={log._id || idx}>
+                    <TableCell className="font-mono text-xs text-slate-500">
+                      #{String(log._id || idx + 1).slice(-5)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar className="size-8 border border-[#e2ece8]">
+                          <AvatarFallback className="text-[11px]">
+                            {(log.admin?.name?.[0] || 'A').toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="font-semibold text-slate-900 text-xs">
+                            {log.admin?.name || 'Platform Admin'}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {log.admin?.email || 'admin@vendra.com'}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-slate-200 text-xs">
-                          {log.admin?.name || 'Platform Admin'}
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          {log.admin?.email || 'admin@ftafat.com'}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-400">
-                    <span className="font-semibold text-slate-300">{log.resource || 'Entity'}</span>
-                    {log.resourceId && (
-                      <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
-                        #{String(log.resourceId).slice(-6)}
+                    </TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center rounded-full bg-[#fef3c7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#b45309]">
+                        {log.action}
                       </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-400 font-mono text-[11px]">
-                    {log.ipAddress || '127.0.0.1'}
-                  </td>
-                  <td className="px-5 py-3.5 text-right text-slate-400 text-[11px]">
-                    {log.createdAt ? new Date(log.createdAt).toLocaleString() : 'Recent'}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-700">
+                      <span className="inline-flex items-center rounded-full bg-[#dcfce7] px-2.5 py-0.5 text-[11px] font-bold text-[#15803d]">
+                        {log.resource || 'Entity'}
+                      </span>
+                      {log.resourceId && (
+                        <span className="ml-1.5 font-mono text-[11px] text-slate-400">
+                          #{String(log.resourceId).slice(-6)}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-slate-500">
+                      {log.ipAddress || '127.0.0.1'}
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-slate-500 whitespace-nowrap">
+                      {formatShortDate(log.createdAt)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
-      {/* Pagination */}
       <Pagination
         currentPage={page}
         totalItems={filteredLogs.length}

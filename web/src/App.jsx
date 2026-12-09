@@ -38,7 +38,7 @@ function AppRoutes() {
 
   useEffect(() => {
     if (bootstrapped && user && getAccessToken()) {
-      refreshCart().catch(() => {})
+      refreshCart().catch(() => { })
     }
   }, [bootstrapped, user, refreshCart])
 
@@ -56,25 +56,25 @@ function AppRoutes() {
           <Route path="products/:id" element={<ProductPage />} />
           <Route path="search" element={<SearchPage />} />
 
-        {/* Customer Commerce Flow */}
-        <Route path="cart" element={<CartPage />} />
-        <Route path="checkout" element={<CheckoutPage />} />
-        <Route path="orders" element={<OrdersPage />} />
-        <Route path="orders/:id" element={<OrderDetailPage />} />
-        <Route path="account" element={<AccountPage />} />
+          {/* Customer Commerce Flow */}
+          <Route path="cart" element={<CartPage />} />
+          <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="orders/:id" element={<OrderDetailPage />} />
+          <Route path="account" element={<AccountPage />} />
 
-        {/* Vendor Portal & Authentication */}
-        <Route path="login" element={<LoginPage />} />
-        <Route path="vendor/register" element={<VendorRegisterPage />} />
-        <Route path="vendor/login" element={<VendorLoginPage />} />
+          {/* Vendor Portal & Authentication */}
+          <Route path="login" element={<LoginPage />} />
+          <Route path="vendor/register" element={<VendorRegisterPage />} />
+          <Route path="vendor/login" element={<VendorLoginPage />} />
+          <Route path="vendor" element={<Navigate to="/vendor/dashboard" replace />} />
+
+          {/* Redirects & 404 */}
+          <Route path="home" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
         <Route path="vendor/dashboard" element={<VendorDashboardPage />} />
-        <Route path="vendor" element={<Navigate to="/vendor/dashboard" replace />} />
-
-        {/* Redirects & 404 */}
-        <Route path="home" element={<Navigate to="/" replace />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+      </Routes>
     </>
   )
 }

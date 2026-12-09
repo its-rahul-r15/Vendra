@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { isFirebaseAuthConfigured } from '../lib/firebase';
+import { useAuth } from '@/context/AuthContext';
+import { isFirebaseAuthConfigured } from '@/lib/firebase';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 
 export const Login = () => {
-  const { loginWithGoogle, loading } = useAuth();
+  const { loginWithGoogle, loading } = useAuth() || {};
   const navigate = useNavigate();
   const [error, setError] = useState('');
 
@@ -20,51 +22,56 @@ export const Login = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden font-sans">
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-dvh bg-[#eefaf6] flex items-center justify-center p-4 relative overflow-hidden font-sans">
+      {/* Subtle Mint & Teal Radial Accents */}
+      <div className="pointer-events-none absolute -top-24 -left-24 size-96 rounded-full bg-[#044e4a]/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -right-24 size-96 rounded-full bg-emerald-300/25 blur-3xl" />
 
-      <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl relative z-10 backdrop-blur-xl">
-        <div className="text-center space-y-2 mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 mx-auto">
-            <span className="font-extrabold text-white text-2xl">V</span>
+      <Card className="w-full max-w-md relative z-10 border-[#dcebe6] shadow-xl rounded-3xl p-2 sm:p-4">
+        <CardHeader className="text-center items-center space-y-3 pb-4">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-[#044e4a] text-white shadow-lg shadow-[#044e4a]/20">
+            <span className="text-2xl font-extrabold tracking-tight">V</span>
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">Vendra Admin</h1>
-          <p className="text-xs text-slate-400">
-            Sign in to access the ecommerce control panel
-          </p>
-        </div>
+          <div>
+            <CardTitle className="text-2xl font-extrabold text-slate-900">Vendra Admin</CardTitle>
+            <CardDescription className="mt-1">
+              Sign in with your authorized admin account to continue
+            </CardDescription>
+          </div>
+        </CardHeader>
 
-        {error && (
-          <div className="p-3 mb-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs text-center font-medium">
-            {error}
-          </div>
-        )}
+        <CardContent className="space-y-4">
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-center text-xs font-semibold text-rose-700">
+              {error}
+            </div>
+          )}
 
-        {!isFirebaseAuthConfigured && (
-          <div className="p-3 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs text-center">
-            Firebase is not configured. Set the VITE_FIREBASE_* variables in admin/.env.
-          </div>
-        )}
-        <div className="space-y-4 text-xs">
-          <button
+          {!isFirebaseAuthConfigured && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-center text-xs font-medium text-amber-800">
+              Firebase is not configured. Set the VITE_FIREBASE_* variables in admin/.env.
+            </div>
+          )}
+
+          <Button
             type="button"
+            size="lg"
             onClick={handleGoogleLogin}
             disabled={loading || !isFirebaseAuthConfigured}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 text-white font-bold shadow-lg shadow-indigo-500/20 transition flex items-center justify-center gap-2 mt-2"
+            className="w-full h-11 text-sm font-bold shadow-md"
           >
             <span>{loading ? 'Signing in…' : 'Continue with Google'}</span>
-            <ArrowRight size={16} />
-          </button>
-        </div>
+            <ArrowRight className="size-4" />
+          </Button>
 
-        <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">
-          <p className="text-[11px] text-slate-500 mt-3 flex items-center justify-center gap-1">
-            <ShieldCheck size={13} className="text-emerald-400" />
-            Only pre-approved Admin accounts can access this panel.
-          </p>
-        </div>
-      </div>
+          <div className="border-t border-[#e2ece8] pt-4 text-center">
+            <p className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500">
+              <ShieldCheck className="size-3.5 text-emerald-600" />
+              Only pre-approved Admin accounts can access this workspace.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 };

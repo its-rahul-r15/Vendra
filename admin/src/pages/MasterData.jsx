@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Database, Plus, Trash2, Tag, Utensils, AlertTriangle } from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import { api } from '../services/api';
+import { Plus, Trash2, Tag, Utensils, AlertTriangle } from 'lucide-react';
+import { useApp } from '@/context/AppContext';
+import { api } from '@/services/api';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export const MasterData = () => {
   const { showToast } = useApp();
@@ -14,27 +17,39 @@ export const MasterData = () => {
   const [newReason, setNewReason] = useState('');
 
   useEffect(() => {
-    // Fetch real master records
-    api.getMasters('cuisines').then((res) => {
-      const list = res.cuisines || res || [];
-      if (Array.isArray(list)) setCuisines(list.map((c) => c.name || c));
-    }).catch(() => {
-      setCuisines(['North Indian', 'Biryani', 'Chinese', 'South Indian', 'Burgers & Fast Food']);
-    });
+    api
+      .getMasters('cuisines')
+      .then((res) => {
+        const list = res.cuisines || res || [];
+        if (Array.isArray(list)) setCuisines(list.map((c) => c.name || c));
+      })
+      .catch(() => {
+        setCuisines(['North Indian', 'Biryani', 'Chinese', 'South Indian', 'Burgers & Fast Food']);
+      });
 
-    api.getMasters('dietary-types').then((res) => {
-      const list = res.dietaryTypes || res || [];
-      if (Array.isArray(list)) setDietaryTypes(list.map((d) => d.name || d));
-    }).catch(() => {
-      setDietaryTypes(['Pure Veg', 'Non-Veg', 'Contains Egg', 'Vegan']);
-    });
+    api
+      .getMasters('dietary-types')
+      .then((res) => {
+        const list = res.dietaryTypes || res || [];
+        if (Array.isArray(list)) setDietaryTypes(list.map((d) => d.name || d));
+      })
+      .catch(() => {
+        setDietaryTypes(['Pure Veg', 'Non-Veg', 'Contains Egg', 'Vegan']);
+      });
 
-    api.getMasters('cancellation-reasons').then((res) => {
-      const list = res.cancellationReasons || res || [];
-      if (Array.isArray(list)) setCancelReasons(list.map((r) => r.reason || r.name || r));
-    }).catch(() => {
-      setCancelReasons(['Item Out of Stock in Kitchen', 'Customer Address Unreachable', 'Extreme Weather']);
-    });
+    api
+      .getMasters('cancellation-reasons')
+      .then((res) => {
+        const list = res.cancellationReasons || res || [];
+        if (Array.isArray(list)) setCancelReasons(list.map((r) => r.reason || r.name || r));
+      })
+      .catch(() => {
+        setCancelReasons([
+          'Item Out of Stock',
+          'Customer Address Unreachable',
+          'Extreme Weather',
+        ]);
+      });
   }, []);
 
   const addCuisine = async (e) => {
@@ -57,7 +72,7 @@ export const MasterData = () => {
     if (!newDietary.trim()) return;
     setDietaryTypes([...dietaryTypes, newDietary.trim()]);
     setNewDietary('');
-    showToast('Dietary type tag added!');
+    showToast('Dietary tag added!');
   };
 
   const addReason = (e) => {
@@ -69,138 +84,128 @@ export const MasterData = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div>
-        <h2 className="text-2xl font-extrabold text-white tracking-tight">Master Data Management</h2>
-        <p className="text-xs text-slate-400">
-          Global dictionary used across backend models, search filters, and cancellation flows
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Cuisines Master */}
-        <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-          <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
-            <Utensils size={17} />
-            <span>Cuisines Master</span>
-          </div>
-
-          <form onSubmit={addCuisine} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Add cuisine..."
-              value={newCuisine}
-              onChange={(e) => setNewCuisine(e.target.value)}
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-orange-500"
-            />
-            <button
-              type="submit"
-              className="p-2 rounded-xl bg-orange-500 text-white hover:bg-orange-600 transition"
-            >
-              <Plus size={16} />
-            </button>
-          </form>
-
-          <div className="space-y-1.5 max-h-96 overflow-y-auto">
-            {cuisines.map((c, i) => (
-              <div
-                key={i}
-                className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between text-xs"
-              >
-                <span className="text-slate-200 font-medium">{c}</span>
-                <button
-                  onClick={() => setCuisines(cuisines.filter((_, idx) => idx !== i))}
-                  className="text-slate-500 hover:text-rose-400"
-                >
-                  <Trash2 size={14} />
-                </button>
+    <div className="space-y-5">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl sm:text-2xl font-extrabold">
+            Master Data Dictionary
+          </CardTitle>
+          <CardDescription>
+            Shared taxonomy tags used across search filters, catalogs, and cancellation workflows
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Cuisines */}
+            <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#044e4a]">
+                <Utensils className="size-4" />
+                <span>Cuisines &amp; Categories</span>
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Dietary Types */}
-        <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-          <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-            <Tag size={17} />
-            <span>Dietary Tags</span>
-          </div>
-
-          <form onSubmit={addDietary} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Add dietary tag..."
-              value={newDietary}
-              onChange={(e) => setNewDietary(e.target.value)}
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-            />
-            <button
-              type="submit"
-              className="p-2 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition"
-            >
-              <Plus size={16} />
-            </button>
-          </form>
-
-          <div className="space-y-1.5 max-h-96 overflow-y-auto">
-            {dietaryTypes.map((d, i) => (
-              <div
-                key={i}
-                className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between text-xs"
-              >
-                <span className="text-slate-200 font-medium">{d}</span>
-                <button
-                  onClick={() => setDietaryTypes(dietaryTypes.filter((_, idx) => idx !== i))}
-                  className="text-slate-500 hover:text-rose-400"
-                >
-                  <Trash2 size={14} />
-                </button>
+              <form onSubmit={addCuisine} className="flex gap-2">
+                <Input
+                  placeholder="Add cuisine..."
+                  value={newCuisine}
+                  onChange={(e) => setNewCuisine(e.target.value)}
+                  className="h-9 text-xs"
+                />
+                <Button type="submit" size="iconSm">
+                  <Plus className="size-4" />
+                </Button>
+              </form>
+              <div className="space-y-1.5 max-h-80 overflow-y-auto">
+                {cuisines.map((c, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-slate-800">{c}</span>
+                    <button
+                      type="button"
+                      onClick={() => setCuisines(cuisines.filter((_, idx) => idx !== i))}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
+            </div>
 
-        {/* Cancellation Reasons */}
-        <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-          <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
-            <AlertTriangle size={17} />
-            <span>Cancellation Reasons</span>
-          </div>
-
-          <form onSubmit={addReason} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Add reason..."
-              value={newReason}
-              onChange={(e) => setNewReason(e.target.value)}
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"
-            />
-            <button
-              type="submit"
-              className="p-2 rounded-xl bg-rose-500 text-white hover:bg-rose-600 transition"
-            >
-              <Plus size={16} />
-            </button>
-          </form>
-
-          <div className="space-y-1.5 max-h-96 overflow-y-auto">
-            {cancelReasons.map((r, i) => (
-              <div
-                key={i}
-                className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between text-xs"
-              >
-                <span className="text-slate-300 text-[11px] font-medium">{r}</span>
-                <button
-                  onClick={() => setCancelReasons(cancelReasons.filter((_, idx) => idx !== i))}
-                  className="text-slate-500 hover:text-rose-400 ml-2"
-                >
-                  <Trash2 size={14} />
-                </button>
+            {/* Dietary Tags */}
+            <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-700">
+                <Tag className="size-4" />
+                <span>Dietary Tags</span>
               </div>
-            ))}
+              <form onSubmit={addDietary} className="flex gap-2">
+                <Input
+                  placeholder="Add dietary tag..."
+                  value={newDietary}
+                  onChange={(e) => setNewDietary(e.target.value)}
+                  className="h-9 text-xs"
+                />
+                <Button type="submit" size="iconSm">
+                  <Plus className="size-4" />
+                </Button>
+              </form>
+              <div className="space-y-1.5 max-h-80 overflow-y-auto">
+                {dietaryTypes.map((d, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-slate-800">{d}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDietaryTypes(dietaryTypes.filter((_, idx) => idx !== i))}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Cancellation Reasons */}
+            <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-rose-700">
+                <AlertTriangle className="size-4" />
+                <span>Cancellation Reasons</span>
+              </div>
+              <form onSubmit={addReason} className="flex gap-2">
+                <Input
+                  placeholder="Add reason..."
+                  value={newReason}
+                  onChange={(e) => setNewReason(e.target.value)}
+                  className="h-9 text-xs"
+                />
+                <Button type="submit" size="iconSm" variant="destructive">
+                  <Plus className="size-4" />
+                </Button>
+              </form>
+              <div className="space-y-1.5 max-h-80 overflow-y-auto">
+                {cancelReasons.map((r, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-slate-700">{r}</span>
+                    <button
+                      type="button"
+                      onClick={() => setCancelReasons(cancelReasons.filter((_, idx) => idx !== i))}
+                      className="text-slate-400 hover:text-rose-600 ml-2 cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 };

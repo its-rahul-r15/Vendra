@@ -2,6 +2,9 @@
 
 const User = require('../users/user.model');
 const Restaurant = require('../restaurants/restaurant.model');
+const Vendor = require('../vendors/vendor.model');
+const VendorListing = require('../catalog/vendorListing.model');
+require('../catalog/catalogItem.model');
 const Order = require('../orders/order.model');
 const DeliveryPartner = require('../delivery/delivery.model');
 const AuditLog = require('./auditLog.model');
@@ -14,13 +17,17 @@ const { getPagination, buildPaginationMeta } = require('../../common/utils/pagin
 async function getDashboardOverview() {
   const [
     totalUsers,
-    totalRestaurants,
+    activeSellers,
     activeOrders,
     totalDeliveries,
     revenueAgg,
   ] = await Promise.all([
     User.countDocuments(),
-    Restaurant.countDocuments(),
+    Vendor.countDocuments({
+      'approval.status': 'approved',
+      isActive: true,
+      vertical: { $nin: ['food', 'grocery'] },
+    }),
     Order.countDocuments({
       orderStatus: {
         $in: [
@@ -47,9 +54,13 @@ async function getDashboardOverview() {
       {
         $group: {
           _id: null,
-          totalRevenue: { $sum: '$totalAmount' },
+          totalRevenue: {
+            $sum: { $ifNull: ['$pricing.totalPaise', { $ifNull: ['$totalAmount', 0] }] },
+          },
           totalOrders: { $sum: 1 },
-          totalDeliveryFees: { $sum: { $ifNull: ['$deliveryFee', 0] } },
+          totalDeliveryFees: {
+            $sum: { $ifNull: ['$pricing.deliveryPaise', { $ifNull: ['$deliveryFee', 0] }] },
+          },
         },
       },
     ]),
@@ -59,7 +70,8 @@ async function getDashboardOverview() {
 
   return {
     users: { total: totalUsers },
-    restaurants: { total: totalRestaurants },
+    restaurants: { total: activeSellers },
+    sellers: { active: activeSellers, total: activeSellers },
     orders: { active: activeOrders, total: platformStats.totalOrders },
     riders: { online: totalDeliveries },
     logistics: { onlineRiders: totalDeliveries },
@@ -141,9 +153,211 @@ async function updateUserStatus(adminId, targetUserId, { role, isActive }, meta 
   return user;
 }
 
-async function updateRestaurantStatus(adminId, restaurantId, { isActive, isVerified }, meta = {}) {
+async function listSellersAdmin(query = {}) {
+  const { page, limit, skip } = getPagination(query);
+  const filter = {
+    'approval.status': 'approved',
+    vertical: { $nin: ['food', 'grocery'] },
+  };
+
+  if (query.isActive !== undefined) {
+    filter.isOpen = query.isActive === 'true' || query.isActive === true;
+  }
+
+  if (query.search) {
+    filter.$or = [
+      { name: { $regex: query.search, $options: 'i' } },
+      { 'address.city': { $regex: query.search, $options: 'i' } },
+      { 'sellerApplication.ownerName': { $regex: query.search, $options: 'i' } },
+      { 'contact.email': { $regex: query.search, $options: 'i' } },
+    ];
+  }
+
+  const [vendors, total, listingStats] = await Promise.all([
+    Vendor.find(filter)
+      .populate('ownerId', 'name phone email avatar')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Vendor.countDocuments(filter),
+    VendorListing.aggregate([
+      { $match: { status: { $ne: 'archived' } } },
+      {
+        $group: {
+          _id: '$vendorId',
+          itemCount: { $sum: 1 },
+          totalStock: { $sum: { $ifNull: ['$stock.available', 0] } },
+        },
+      },
+    ]),
+  ]);
+
+  const statsMap = new Map(
+    listingStats.map((s) => [String(s._id), { itemCount: s.itemCount || 0, totalStock: s.totalStock || 0 }])
+  );
+
+  const restaurants = vendors.map((v) => {
+    const stat = statsMap.get(String(v._id)) || { itemCount: 0, totalStock: 0 };
+    const owner = v.ownerId && typeof v.ownerId === 'object' ? v.ownerId : {};
+    const app = v.sellerApplication || {};
+    return {
+      ...v,
+      owner,
+      email: v.contact?.email || owner.email || app.businessEmail || '',
+      phone: v.contact?.phone || owner.phone || app.businessPhone || '',
+      isOpen: v.isOpen !== false,
+      isAcceptingOrders: v.isOpen !== false && v.isActive !== false,
+      isApproved: v.approval?.status === 'approved',
+      isVerified: v.kyc?.kycStatus === 'verified' || v.approval?.status === 'approved',
+      commissionRate: v.commission?.percent ?? 15,
+      rating: {
+        average: typeof v.ratingAverage === 'number' ? v.ratingAverage : 4.5,
+        count: v.ratingCount || 0,
+      },
+      itemCount: stat.itemCount,
+      totalStock: stat.totalStock,
+    };
+  });
+
+  return {
+    restaurants,
+    meta: buildPaginationMeta(total, page, limit),
+  };
+}
+
+async function getSellerProductsAdmin(vendorId) {
+  const vendor = await Vendor.findById(vendorId).select('_id name').lean();
+  if (!vendor) {
+    const menuService = require('../menu/menu.service');
+    return menuService.getMenuByRestaurant(vendorId, true);
+  }
+
+  const listings = await VendorListing.find({
+    vendorId,
+    status: { $ne: 'archived' },
+  })
+    .populate({
+      path: 'itemId',
+      populate: { path: 'categoryId', select: 'name slug' },
+    })
+    .sort({ sortOrder: 1, createdAt: -1 })
+    .lean();
+
+  const catMap = new Map();
+  for (const listing of listings) {
+    const item = listing.itemId || {};
+    const catName = item.categoryId?.name || 'General';
+    const catId = String(item.categoryId?._id || catName);
+    if (!catMap.has(catId)) {
+      catMap.set(catId, {
+        _id: catId,
+        name: catName,
+        category: catName,
+        items: [],
+      });
+    }
+    const images = (item.media || []).map((m) => m.url).filter(Boolean);
+    catMap.get(catId).items.push({
+      _id: listing._id,
+      listingId: listing._id,
+      catalogItemId: item._id,
+      name: item.name || 'Product',
+      description: item.description || '',
+      price: listing.pricePaise || 0,
+      pricePaise: listing.pricePaise || 0,
+      mrpPaise: listing.mrpPaise || 0,
+      stockQty: listing.stock?.available ?? 0,
+      trackStock: Boolean(listing.stock?.track),
+      isAvailable: listing.isAvailable !== false,
+      isVeg: item.attributes?.isVeg !== false,
+      images,
+      createdAt: listing.createdAt,
+    });
+  }
+
+  return Array.from(catMap.values());
+}
+
+async function toggleSellerProductAvailabilityAdmin(adminId, vendorId, listingId, meta = {}) {
+  const listing = await VendorListing.findOne({ _id: listingId, vendorId });
+  if (!listing) throw new NotFoundError('Seller product listing not found');
+
+  const before = { isAvailable: listing.isAvailable };
+  listing.isAvailable = !listing.isAvailable;
+  await listing.save();
+
+  await logAudit({
+    adminId,
+    action: 'SELLER_PRODUCT_TOGGLE',
+    resource: 'VendorListing',
+    resourceId: String(listingId),
+    changes: { before, after: { isAvailable: listing.isAvailable } },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+
+  return listing;
+}
+
+async function deleteSellerProductAdmin(adminId, vendorId, listingId, meta = {}) {
+  const listing = await VendorListing.findOneAndDelete({ _id: listingId, vendorId });
+  if (!listing) throw new NotFoundError('Seller product listing not found');
+
+  await logAudit({
+    adminId,
+    action: 'SELLER_PRODUCT_DELETE',
+    resource: 'VendorListing',
+    resourceId: String(listingId),
+    changes: { before: listing.toObject() },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+
+  return { success: true };
+}
+
+async function updateRestaurantStatus(adminId, restaurantId, { isActive, isVerified, isAcceptingOrders }, meta = {}) {
+  const vendor = await Vendor.findById(restaurantId);
+  if (vendor) {
+    const before = {
+      isOpen: vendor.isOpen,
+      isActive: vendor.isActive,
+      kycStatus: vendor.kyc?.kycStatus,
+    };
+    if (isAcceptingOrders !== undefined) {
+      vendor.isOpen = Boolean(isAcceptingOrders);
+    } else if (isActive !== undefined) {
+      vendor.isOpen = Boolean(isActive);
+    }
+    if (isVerified !== undefined) {
+      vendor.kyc = vendor.kyc || {};
+      vendor.kyc.kycStatus = isVerified ? 'verified' : 'unverified';
+    }
+    await vendor.save();
+
+    await logAudit({
+      adminId,
+      action: 'SELLER_STATUS_UPDATE',
+      resource: 'Vendor',
+      resourceId: String(restaurantId),
+      changes: {
+        before,
+        after: {
+          isOpen: vendor.isOpen,
+          isActive: vendor.isActive,
+          kycStatus: vendor.kyc?.kycStatus,
+        },
+      },
+      ipAddress: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return vendor;
+  }
+
   const restaurant = await Restaurant.findById(restaurantId);
-  if (!restaurant) throw new NotFoundError('Restaurant not found');
+  if (!restaurant) throw new NotFoundError('Seller not found');
 
   const before = { isActive: restaurant.isActive, isVerified: restaurant.isVerified };
   if (isActive !== undefined) restaurant.isActive = isActive;
@@ -920,6 +1134,10 @@ module.exports = {
   logAudit,
   listUsers,
   updateUserStatus,
+  listSellersAdmin,
+  getSellerProductsAdmin,
+  toggleSellerProductAvailabilityAdmin,
+  deleteSellerProductAdmin,
   updateRestaurantStatus,
   getAuditLogs,
   getFeeConfig,

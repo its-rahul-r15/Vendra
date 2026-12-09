@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Eye, RefreshCw, Search, Truck, X } from 'lucide-react'
+import { CheckCircle, Eye, PackageCheck, RefreshCw, Search, Truck, X, XCircle } from 'lucide-react'
 import { vendorsApi } from '@/api'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
 import { Spinner } from '@/components/ui/Spinner'
 
 const STATUS_BADGE = {
-  PLACED: 'bg-amber-50 text-amber-700',
-  PENDING: 'bg-amber-50 text-amber-700',
-  CONFIRMED: 'bg-sky-50 text-sky-700',
-  ACCEPTED: 'bg-sky-50 text-sky-700',
-  PREPARING: 'bg-indigo-50 text-indigo-700',
-  PACKED: 'bg-indigo-50 text-indigo-700',
-  SHIPPED: 'bg-violet-50 text-violet-700',
-  OUT_FOR_DELIVERY: 'bg-violet-50 text-violet-700',
-  DELIVERED: 'bg-emerald-50 text-emerald-700',
-  CANCELLED: 'bg-rose-50 text-rose-700',
-  REJECTED: 'bg-rose-50 text-rose-700',
+  PLACED: 'bg-[#fef3c7] text-[#b45309]',
+  PENDING: 'bg-[#fef3c7] text-[#b45309]',
+  CONFIRMED: 'bg-[#ede9fe] text-[#6d28d9]',
+  ACCEPTED: 'bg-[#ede9fe] text-[#6d28d9]',
+  PREPARING: 'bg-[#dbeafe] text-[#1d4ed8]',
+  PACKED: 'bg-[#dbeafe] text-[#1d4ed8]',
+  SHIPPED: 'bg-[#e0f2fe] text-[#0369a1]',
+  OUT_FOR_DELIVERY: 'bg-[#e0f2fe] text-[#0369a1]',
+  DELIVERED: 'bg-[#d1fae5] text-[#047857]',
+  CANCELLED: 'bg-[#ffe4e8] text-[#be123c]',
+  REJECTED: 'bg-[#ffe4e8] text-[#be123c]',
 }
 
 export function SellerOrdersTab({ vendor }) {
@@ -32,7 +32,11 @@ export function SellerOrdersTab({ vendor }) {
   const [updatingId, setUpdatingId] = useState('')
 
   const [selectedOrder, setSelectedOrder] = useState(null)
-  const [shippingForm, setShippingForm] = useState({ carrier: '', trackingNumber: '', trackingUrl: '' })
+  const [shippingForm, setShippingForm] = useState({
+    carrier: '',
+    trackingNumber: '',
+    trackingUrl: '',
+  })
   const [notesDraft, setNotesDraft] = useState('')
 
   useEffect(() => {
@@ -70,14 +74,10 @@ export function SellerOrdersTab({ vendor }) {
     setUpdatingId(orderId)
     try {
       const payload = { status: targetStatus }
-      if (includeShipping) {
-        payload.shipping = shippingForm
-      }
+      if (includeShipping) payload.shipping = shippingForm
       const updated = await vendorsApi.updateOrderStatus(orderId, payload, vendor._id)
       toast(`Order updated to ${targetStatus.replace(/_/g, ' ')}`, 'success')
-      if (selectedOrder?._id === orderId) {
-        setSelectedOrder(updated)
-      }
+      if (selectedOrder?._id === orderId) setSelectedOrder(updated)
       await loadOrders()
     } catch (err) {
       toast(err.message || 'Could not update order', 'error')
@@ -99,263 +99,307 @@ export function SellerOrdersTab({ vendor }) {
   }
 
   return (
-    <div className="space-y-6 animate-rise">
-      {/* Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            setPage(1)
-            loadOrders(q)
-          }}
-          className="flex flex-1 max-w-md items-center gap-2 rounded-2xl bg-white px-4 h-11 shadow-[0_4px_16px_-8px_rgba(18,11,13,0.08)]"
-        >
-          <Search className="size-4 text-[#8c8587]" />
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search order #, city, or item..."
-            className="w-full bg-transparent text-xs font-semibold text-[#120b0d] outline-none"
-          />
-        </form>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setPage(1)
-              setStatusFilter(e.target.value)
-            }}
-            className="h-10 rounded-xl bg-white px-3 text-xs font-bold text-[#120b0d] shadow-xs outline-none"
-          >
-            <option value="all">All Statuses</option>
-            <option value="PLACED">New (Placed)</option>
-            <option value="CONFIRMED">Confirmed</option>
-            <option value="PACKED">Packed</option>
-            <option value="SHIPPED">Shipped</option>
-            <option value="DELIVERED">Delivered</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
-
-          <select
-            value={paymentFilter}
-            onChange={(e) => {
-              setPage(1)
-              setPaymentFilter(e.target.value)
-            }}
-            className="h-10 rounded-xl bg-white px-3 text-xs font-bold text-[#120b0d] shadow-xs outline-none"
-          >
-            <option value="all">All Payments</option>
-            <option value="ONLINE">Online</option>
-            <option value="COD">COD</option>
-          </select>
-
+    <div className="space-y-4">
+      <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        {/* Header Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              All Orders
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Track customer orders, pack items, and update shipping details
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => loadOrders()}
-            className="h-10 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-[#120b0d] shadow-xs cursor-pointer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#044e4a] hover:bg-[#06635e] px-4 text-xs font-bold text-white shadow-xs transition cursor-pointer"
           >
             <RefreshCw className="size-3.5" />
             <span>Refresh</span>
           </button>
         </div>
+
+        {/* Search Left + Pill Dropdowns Right */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              setPage(1)
+              loadOrders(q)
+            }}
+            className="relative w-full lg:max-w-sm"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search order #, city, or item..."
+              className="h-10 w-full rounded-full border border-[#e2ece8] bg-[#f7fbfa] pl-10 pr-4 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#0d9488] focus:bg-white"
+            />
+          </form>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setPage(1)
+                setStatusFilter(e.target.value)
+              }}
+              className="h-9 rounded-full border border-[#e2ece8] bg-[#f7fbfa] px-4 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+            >
+              <option value="all">All Statuses</option>
+              <option value="PLACED">New (Placed)</option>
+              <option value="CONFIRMED">Confirmed</option>
+              <option value="PACKED">Packed</option>
+              <option value="SHIPPED">Shipped</option>
+              <option value="DELIVERED">Delivered</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+
+            <select
+              value={paymentFilter}
+              onChange={(e) => {
+                setPage(1)
+                setPaymentFilter(e.target.value)
+              }}
+              className="h-9 rounded-full border border-[#e2ece8] bg-[#f7fbfa] px-4 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+            >
+              <option value="all">All Payments</option>
+              <option value="ONLINE">Online</option>
+              <option value="COD">COD</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Clean Orders Table */}
+        <div className="rounded-2xl border border-[#edf4f1] overflow-hidden">
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Spinner className="size-7 text-[#044e4a]" />
+            </div>
+          ) : !orders.length ? (
+            <div className="py-14 text-center space-y-1">
+              <p className="text-sm font-bold text-slate-800">No matching orders</p>
+              <p className="text-xs text-slate-500">
+                Orders placed for your store will show up here.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-[#f8fcfb] border-b border-[#e2ece8] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="h-11 px-4">Order ID</th>
+                    <th className="h-11 px-4">Customer</th>
+                    <th className="h-11 px-4">Items</th>
+                    <th className="h-11 px-4">Status</th>
+                    <th className="h-11 px-4">Payment</th>
+                    <th className="h-11 px-4">Date</th>
+                    <th className="h-11 px-4">Total</th>
+                    <th className="h-11 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf4f1]">
+                  {orders.map((order) => {
+                    const st = String(order.orderStatus || order.status || 'PLACED').toUpperCase()
+                    const totalPaise =
+                      Number(order.pricing?.totalPaise) ||
+                      (Number(order.totalAmount) ? Math.round(Number(order.totalAmount) * 100) : 0)
+                    const pm = order.payment?.method || order.paymentMethod || 'COD'
+                    const customer = order.customerId || order.user
+
+                    return (
+                      <tr key={order._id} className="hover:bg-[#f6fbf9]/80 transition">
+                        <td className="px-4 py-3.5 font-mono text-xs font-bold text-[#044e4a] whitespace-nowrap">
+                          {order.orderNumber || `#${String(order._id).slice(-6)}`}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-slate-900 truncate max-w-[160px]">
+                            {customer?.name || 'Customer'}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate max-w-[180px]">
+                            {order.deliveryAddress?.city || ''} {order.deliveryAddress?.pincode || ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-slate-700 max-w-[200px]">
+                          {(order.items || []).slice(0, 2).map((item, idx) => (
+                            <p key={idx} className="truncate">
+                              <strong>{item.quantity}x</strong> {item.name}
+                            </p>
+                          ))}
+                          {(order.items || []).length > 2 ? (
+                            <p className="text-[10px] text-slate-400">
+                              +{(order.items || []).length - 2} more
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                              STATUS_BADGE[st] || 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {st.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="inline-flex items-center rounded-full bg-[#f1f5f4] px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                            {pm}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-slate-600 whitespace-nowrap">
+                          {new Date(order.createdAt).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </td>
+                        <td className="px-4 py-3.5 font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
+                          {formatINRFromPaise(totalPaise)}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openDetail(order)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
+                              title="Order details & shipping"
+                            >
+                              <Eye className="size-4" />
+                            </button>
+
+                            {['PLACED', 'PENDING'].includes(st) ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={updatingId === order._id}
+                                  onClick={() => handleTransition(order._id, 'CONFIRMED')}
+                                  className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                                  title="Confirm Order"
+                                >
+                                  <CheckCircle className="size-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={updatingId === order._id}
+                                  onClick={() => handleTransition(order._id, 'CANCELLED')}
+                                  className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                                  title="Cancel Order"
+                                >
+                                  <XCircle className="size-4" />
+                                </button>
+                              </>
+                            ) : null}
+
+                            {['CONFIRMED', 'ACCEPTED', 'PREPARING'].includes(st) ? (
+                              <button
+                                type="button"
+                                disabled={updatingId === order._id}
+                                onClick={() => handleTransition(order._id, 'PACKED')}
+                                className="rounded-lg p-1.5 text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                                title="Mark Packed"
+                              >
+                                <PackageCheck className="size-4" />
+                              </button>
+                            ) : null}
+
+                            {['PACKED', 'READY', 'READY_FOR_PICKUP'].includes(st) ? (
+                              <button
+                                type="button"
+                                disabled={updatingId === order._id}
+                                onClick={() => openDetail(order)}
+                                className="rounded-lg p-1.5 text-sky-600 hover:bg-sky-50 transition cursor-pointer"
+                                title="Ship & Add Tracking"
+                              >
+                                <Truck className="size-4" />
+                              </button>
+                            ) : null}
+
+                            {['SHIPPED', 'OUT_FOR_DELIVERY'].includes(st) ? (
+                              <button
+                                type="button"
+                                disabled={updatingId === order._id}
+                                onClick={() => handleTransition(order._id, 'DELIVERED')}
+                                className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                                title="Mark Delivered"
+                              >
+                                <CheckCircle className="size-4" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Orders List */}
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <Spinner className="size-7 text-[#120b0d]" />
+      {totalPages > 1 ? (
+        <div className="flex items-center justify-between rounded-2xl border border-[#e2ece8] bg-white px-4 py-3 text-xs">
+          <span className="font-semibold text-slate-600">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+              className="rounded-xl border border-[#d5e3de] bg-white px-3.5 py-1.5 font-bold text-slate-700 hover:bg-[#eefaf6] disabled:opacity-40 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-xl border border-[#d5e3de] bg-white px-3.5 py-1.5 font-bold text-slate-700 hover:bg-[#eefaf6] disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
         </div>
-      ) : !orders.length ? (
-        <div className="rounded-3xl bg-white p-12 text-center shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)]">
-          <p className="text-base font-black text-[#120b0d]">No matching orders</p>
-          <p className="mt-1 text-xs text-[#6e686a]">Orders placed for your store will show up here.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {orders.map((order) => {
-            const st = String(order.orderStatus || order.status || 'PLACED').toUpperCase()
-            const totalPaise =
-              Number(order.pricing?.totalPaise) ||
-              (Number(order.totalAmount) ? Math.round(Number(order.totalAmount) * 100) : 0)
-            const pm = order.payment?.method || order.paymentMethod || 'COD'
-            const customer = order.customerId || order.user
+      ) : null}
 
-            return (
-              <div
-                key={order._id}
-                className="rounded-3xl bg-white p-5 sm:p-6 shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)] space-y-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-black/[0.06]">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-black text-[#120b0d]">
-                        {order.orderNumber || `#${String(order._id).slice(-8)}`}
-                      </span>
-                      <span
-                        className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-                          STATUS_BADGE[st] || 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {st.replace(/_/g, ' ')}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider bg-[#f7f6f3] text-[#120b0d] px-2.5 py-0.5 rounded-full">
-                        {pm}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-[#6e686a]">
-                      {customer?.name || 'Customer'} · {new Date(order.createdAt).toLocaleString('en-IN')}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <span className="text-lg font-black text-[#120b0d]">
-                      {formatINRFromPaise(totalPaise)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openDetail(order)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#f7f6f3] hover:bg-black/10 px-3.5 py-2 text-xs font-bold text-[#120b0d] cursor-pointer"
-                    >
-                      <Eye className="size-3.5" />
-                      <span>Details</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2 text-xs">
-                  <div>
-                    <p className="font-bold uppercase tracking-wider text-[10px] text-[#8c8587]">Items</p>
-                    <div className="mt-1 space-y-0.5 text-[#120b0d]">
-                      {(order.items || []).map((item, idx) => (
-                        <p key={idx}>
-                          <strong>{item.quantity}x</strong> {item.name}
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="font-bold uppercase tracking-wider text-[10px] text-[#8c8587]">Ship To</p>
-                    <p className="mt-1 text-[#5c5658]">
-                      {order.deliveryAddress?.line1}, {order.deliveryAddress?.city}, {order.deliveryAddress?.state} —{' '}
-                      {order.deliveryAddress?.pincode}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-                  {['PLACED', 'PENDING'].includes(st) ? (
-                    <>
-                      <button
-                        type="button"
-                        disabled={updatingId === order._id}
-                        onClick={() => handleTransition(order._id, 'CONFIRMED')}
-                        className="rounded-xl bg-[#120b0d] hover:bg-[#990024] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        Confirm Order
-                      </button>
-                      <button
-                        type="button"
-                        disabled={updatingId === order._id}
-                        onClick={() => handleTransition(order._id, 'CANCELLED')}
-                        className="rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 px-4 py-2 text-xs font-bold cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : null}
-
-                  {['CONFIRMED', 'ACCEPTED', 'PREPARING'].includes(st) ? (
-                    <button
-                      type="button"
-                      disabled={updatingId === order._id}
-                      onClick={() => handleTransition(order._id, 'PACKED')}
-                      className="rounded-xl bg-[#120b0d] hover:bg-[#990024] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      Mark Packed
-                    </button>
-                  ) : null}
-
-                  {['PACKED', 'READY', 'READY_FOR_PICKUP'].includes(st) ? (
-                    <button
-                      type="button"
-                      disabled={updatingId === order._id}
-                      onClick={() => openDetail(order)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#120b0d] hover:bg-[#990024] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      <Truck className="size-3.5" />
-                      <span>Ship & Add Tracking</span>
-                    </button>
-                  ) : null}
-
-                  {['SHIPPED', 'OUT_FOR_DELIVERY'].includes(st) ? (
-                    <button
-                      type="button"
-                      disabled={updatingId === order._id}
-                      onClick={() => handleTransition(order._id, 'DELIVERED')}
-                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      Mark Delivered
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            )
-          })}
-
-          {totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="rounded-xl bg-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-40 cursor-pointer"
-              >
-                Previous
-              </button>
-              <span className="text-xs font-bold text-[#6e686a]">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-xl bg-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-40 cursor-pointer"
-              >
-                Next
-              </button>
-            </div>
-          ) : null}
-        </div>
-      )}
-
-      {/* Order Detail & Shipping Drawer */}
+      {/* Order Detail & Shipping Modal */}
       {selectedOrder ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-black/[0.06]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-xl rounded-2xl border border-[#e2ece8] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-[#e2ece8]">
               <div>
-                <p className="font-mono text-sm font-black text-[#120b0d]">
+                <p className="font-mono text-sm font-bold text-[#044e4a]">
                   {selectedOrder.orderNumber || selectedOrder._id}
                 </p>
-                <p className="text-xs text-[#6e686a]">
+                <p className="text-xs text-slate-500">
                   Status: {String(selectedOrder.orderStatus || selectedOrder.status).replace(/_/g, ' ')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="size-8 rounded-full bg-[#f7f6f3] flex items-center justify-center cursor-pointer"
+                className="size-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center cursor-pointer"
               >
                 <X className="size-4" />
               </button>
             </div>
 
-            {/* Shipping Details */}
-            <div className="space-y-3 rounded-2xl bg-[#f7f6f3] p-4">
-              <h4 className="text-xs font-black uppercase tracking-wider text-[#120b0d]">
-                Shipping & Tracking
+            <div className="rounded-xl border border-[#e2ece8] bg-[#fafdfc] p-3.5 text-xs space-y-1">
+              <p className="font-bold text-slate-800">Shipping Address</p>
+              <p className="text-slate-600">
+                {selectedOrder.deliveryAddress?.line1}, {selectedOrder.deliveryAddress?.city},{' '}
+                {selectedOrder.deliveryAddress?.state} — {selectedOrder.deliveryAddress?.pincode}
+              </p>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-[#e2ece8] bg-[#f7fbfa] p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                Shipping &amp; Tracking
               </h4>
               <div className="grid gap-2 sm:grid-cols-2">
                 <input
@@ -363,14 +407,16 @@ export function SellerOrdersTab({ vendor }) {
                   placeholder="Courier (e.g. Delhivery, BlueDart)"
                   value={shippingForm.carrier}
                   onChange={(e) => setShippingForm({ ...shippingForm, carrier: e.target.value })}
-                  className="rounded-xl bg-white px-3 py-2 text-xs font-semibold outline-none"
+                  className="h-9 rounded-xl border border-[#d5e3de] bg-white px-3 text-xs font-semibold outline-none focus:border-[#0d9488]"
                 />
                 <input
                   type="text"
                   placeholder="Tracking / AWB Number"
                   value={shippingForm.trackingNumber}
-                  onChange={(e) => setShippingForm({ ...shippingForm, trackingNumber: e.target.value })}
-                  className="rounded-xl bg-white px-3 py-2 text-xs font-semibold outline-none"
+                  onChange={(e) =>
+                    setShippingForm({ ...shippingForm, trackingNumber: e.target.value })
+                  }
+                  className="h-9 rounded-xl border border-[#d5e3de] bg-white px-3 text-xs font-semibold outline-none focus:border-[#0d9488]"
                 />
               </div>
               <input
@@ -378,7 +424,7 @@ export function SellerOrdersTab({ vendor }) {
                 placeholder="Tracking Link (https://...)"
                 value={shippingForm.trackingUrl}
                 onChange={(e) => setShippingForm({ ...shippingForm, trackingUrl: e.target.value })}
-                className="w-full rounded-xl bg-white px-3 py-2 text-xs font-semibold outline-none"
+                className="h-9 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-xs font-semibold outline-none focus:border-[#0d9488]"
               />
               {['CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKED', 'READY', 'READY_FOR_PICKUP'].includes(
                 String(selectedOrder.orderStatus || selectedOrder.status).toUpperCase(),
@@ -387,16 +433,15 @@ export function SellerOrdersTab({ vendor }) {
                   type="button"
                   disabled={updatingId === selectedOrder._id}
                   onClick={() => handleTransition(selectedOrder._id, 'SHIPPED', true)}
-                  className="rounded-xl bg-[#120b0d] hover:bg-[#990024] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                  className="rounded-xl bg-[#044e4a] hover:bg-[#06635e] text-white px-4 py-2 text-xs font-bold cursor-pointer"
                 >
-                  Save Tracking & Mark Shipped
+                  Save Tracking &amp; Mark Shipped
                 </button>
               ) : null}
             </div>
 
-            {/* Seller Notes */}
             <div className="space-y-2">
-              <label className="text-xs font-black uppercase tracking-wider text-[#120b0d]">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-900">
                 Internal Order Notes
               </label>
               <textarea
@@ -404,12 +449,12 @@ export function SellerOrdersTab({ vendor }) {
                 value={notesDraft}
                 onChange={(e) => setNotesDraft(e.target.value)}
                 placeholder="Packaging notes, customer call log..."
-                className="w-full rounded-xl bg-[#f7f6f3] px-3.5 py-2.5 text-xs font-medium outline-none"
+                className="w-full rounded-xl border border-[#d5e3de] bg-white px-3.5 py-2.5 text-xs font-medium outline-none focus:border-[#0d9488]"
               />
               <button
                 type="button"
                 onClick={handleSaveNotes}
-                className="rounded-xl bg-[#f1efeb] hover:bg-black/10 px-4 py-1.5 text-xs font-bold text-[#120b0d] cursor-pointer"
+                className="rounded-xl bg-[#e7f6f1] hover:bg-[#d5efe7] px-4 py-1.5 text-xs font-bold text-[#044e4a] cursor-pointer"
               >
                 Save Note
               </button>

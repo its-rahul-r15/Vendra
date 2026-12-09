@@ -3,7 +3,25 @@ import { api } from '../services/api';
 import { useAuth } from './AuthContext';
 import { paiseToRupees, rupeesToPaise } from '../utils/formatters';
 
-const AppContext = createContext(null);
+const DEFAULT_APP_STATE = {
+  stats: {},
+  orders: [],
+  sellers: [],
+  remoteConfig: {},
+  categories: [],
+  products: [],
+  users: [],
+  toast: null,
+  showToast: () => {},
+  isLoading: false,
+  isBackendConnected: false,
+  backendError: null,
+  refetchAll: async () => {},
+};
+
+const AppContext =
+  globalThis.__vendraAdminAppContext ||
+  (globalThis.__vendraAdminAppContext = createContext(DEFAULT_APP_STATE));
 
 export const AppProvider = ({ children }) => {
   const { token } = useAuth() || {};
@@ -60,10 +78,10 @@ export const AppProvider = ({ children }) => {
         bootstrapRes,
       ] = await Promise.allSettled([
         api.getDashboard(),
-        api.getOrders({ limit: 50 }),
-        api.getRestaurants({ limit: 50 }),
+        api.getOrders({ limit: 100 }),
+        api.getRestaurants({ limit: 100 }),
         api.getCategories(),
-        api.getUsers({ limit: 50 }),
+        api.getUsers({ limit: 100 }),
         api.getBootstrapConfig(),
       ]);
 
@@ -108,6 +126,7 @@ export const AppProvider = ({ children }) => {
             totalAmount: paiseToRupees(ord.totalAmount || ord.pricing?.totalPaise || ord.pricing?.grandTotal || 0),
             paymentMethod: ord.paymentMethod || ord.payment?.method || 'ONLINE',
             status,
+            createdAt: ord.createdAt || null,
             placedAt: ord.createdAt ? new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
             address: ord.deliveryAddress ? `${ord.deliveryAddress.line1 || ''}, ${ord.deliveryAddress.city || ''}` : 'Location provided in app',
             // Include invoice and refund data from backend
@@ -134,12 +153,27 @@ export const AppProvider = ({ children }) => {
           return {
             id: r._id?.toString() || r.id,
             name: r.name || 'Seller',
+            ownerName:
+              r.sellerApplication?.ownerName ||
+              (r.owner && typeof r.owner === 'object' ? r.owner.name : '') ||
+              r.name ||
+              'Seller',
+            email:
+              r.email ||
+              r.contact?.email ||
+              (r.owner && typeof r.owner === 'object' ? r.owner.email : '') ||
+              '—',
             category: r.type || r.vertical || 'General',
+            cuisine: Array.isArray(r.cuisines) ? r.cuisines.join(', ') : r.cuisine || '',
             rating: ratingValue,
-            isOpen: r.isAcceptingOrders !== false && r.isActive !== false,
+            isOpen: r.isOpen !== undefined ? Boolean(r.isOpen) : (r.isAcceptingOrders !== false && r.isActive !== false),
+            isVerified: Boolean(r.isVerified ?? r.isApproved),
             commissionRate: r.commissionRate || 10,
-            phone: r.phone || 'N/A',
+            phone: r.phone || r.contact?.phone || 'N/A',
             locality: r.address ? `${r.address.street || r.address.line1 || ''}, ${r.address.city || ''}` : 'City Centre',
+            itemCount: r.itemCount ?? r.totalItems ?? null,
+            totalStock: r.totalStock ?? null,
+            createdAt: r.createdAt || null,
           };
         });
         setSellers(mappedSellers);
@@ -167,9 +201,11 @@ export const AppProvider = ({ children }) => {
           name: u.name || 'User',
           phone: u.phone || 'N/A',
           email: u.email || 'N/A',
+          avatar: u.avatar || '',
           role: (u.role || 'CUSTOMER').toUpperCase(),
           ordersCount: u.totalOrders || u.ordersCount || 0,
           status: u.isActive !== false ? 'ACTIVE' : 'BLOCKED',
+          createdAt: u.createdAt || null,
         }));
         setUsers(mappedUsers);
       }
@@ -351,4 +387,4 @@ export const AppProvider = ({ children }) => {
   );
 };
 
-export const useApp = () => useContext(AppContext);
+export const useApp = () => useContext(AppContext) || DEFAULT_APP_STATE;

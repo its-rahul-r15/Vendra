@@ -1,78 +1,100 @@
-import { Bell, CheckCheck } from 'lucide-react'
-import { notificationsApi } from '@/api'
-import { useUiStore } from '@/stores/ui.store'
+import { Bell, CheckCheck } from 'lucide-react';
+import { notificationsApi } from '@/api';
+import { useUiStore } from '@/stores/ui.store';
 
 export function SellerNotificationsTab({ notifications = [], onRefresh }) {
-  const toast = useUiStore((s) => s.toast)
+  const toast = useUiStore((s) => s.toast);
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-  async function markOne(id) {
+  const markRead = async (id) => {
     try {
-      await notificationsApi.markRead(id)
-      onRefresh?.()
+      await notificationsApi.markRead(id);
+      onRefresh?.();
     } catch {
       /* ignore */
     }
-  }
+  };
 
-  async function markAll() {
+  const markAllRead = async () => {
     try {
-      await notificationsApi.markAllRead()
-      toast('All notifications marked read', 'info')
-      onRefresh?.()
-    } catch {
-      /* ignore */
+      await notificationsApi.markAllRead();
+      toast('All notifications marked read', 'success');
+      onRefresh?.();
+    } catch (err) {
+      toast(err.message || 'Could not mark notifications read', 'error');
     }
-  }
+  };
 
   return (
-    <div className="space-y-5 max-w-3xl animate-rise">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-black text-[#120b0d]">Seller Alerts & Notifications</h2>
-          <p className="text-xs text-[#6e686a]">New orders, low stock warnings, return requests, and payouts</p>
+    <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eefaf6] text-[#044e4a]">
+            <Bell className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
+              Store Notifications
+            </h2>
+            <p className="text-xs text-slate-500">
+              {unreadCount > 0
+                ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}`
+                : 'You are all caught up'}
+            </p>
+          </div>
         </div>
-        {notifications.some((n) => !n.isRead) ? (
+
+        {unreadCount > 0 && (
           <button
             type="button"
-            onClick={markAll}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#120b0d] shadow-xs cursor-pointer"
+            onClick={markAllRead}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#044e4a] px-4 py-2 text-xs font-bold text-white hover:bg-[#06635e]"
           >
-            <CheckCheck className="size-4" />
-            <span>Mark All Read</span>
+            <CheckCheck className="h-3.5 w-3.5" />
+            Mark All Read
           </button>
-        ) : null}
+        )}
       </div>
 
-      {!notifications.length ? (
-        <div className="rounded-3xl bg-white p-12 text-center shadow-[0_6px_24px_-12px_rgba(18,11,13,0.08)]">
-          <Bell className="mx-auto size-7 text-[#8c8587]" />
-          <p className="mt-3 text-base font-black text-[#120b0d]">You are all caught up</p>
-          <p className="mt-1 text-xs text-[#6e686a]">Alerts for new orders and low inventory will appear here.</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {notifications.map((n) => (
-            <div
-              key={n._id}
-              onClick={() => !n.isRead && markOne(n._id)}
-              className={`rounded-2xl p-4 shadow-[0_4px_18px_-10px_rgba(18,11,13,0.08)] flex items-start justify-between gap-4 transition ${
-                n.isRead ? 'bg-white' : 'bg-[#fdf2f4]/70 cursor-pointer'
-              }`}
-            >
-              <div>
-                <p className="text-xs font-black text-[#120b0d]">{n.title}</p>
-                <p className="mt-1 text-xs text-[#5c5658]">{n.body}</p>
-                <p className="mt-1.5 text-[10px] font-semibold text-[#8c8587]">
-                  {new Date(n.createdAt).toLocaleString('en-IN')}
-                </p>
+      <div className="mt-5 space-y-3">
+        {notifications.map((n) => (
+          <button
+            key={n._id}
+            type="button"
+            onClick={() => !n.isRead && markRead(n._id)}
+            className={`w-full rounded-2xl border p-4 text-left transition-all ${
+              n.isRead
+                ? 'border-[#e2ece8] bg-white hover:border-[#cde0d9]'
+                : 'border-[#bae6d8] bg-[#eefaf6] hover:bg-[#e3f6ef]'
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                {!n.isRead && (
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#044e4a]" />
+                )}
+                <p className="text-sm font-bold text-slate-900">{n.title}</p>
               </div>
-              {!n.isRead ? (
-                <span className="size-2.5 rounded-full bg-[#990024] shrink-0 mt-1" />
-              ) : null}
+              <span className="text-[11px] font-medium text-slate-400">
+                {n.createdAt
+                  ? new Date(n.createdAt).toLocaleString('en-IN')
+                  : '—'}
+              </span>
             </div>
-          ))}
-        </div>
-      )}
+            {n.body && (
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                {n.body}
+              </p>
+            )}
+          </button>
+        ))}
+
+        {notifications.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-[#d5e3de] bg-[#f7fbfa] py-14 text-center text-sm text-slate-500">
+            No notifications yet.
+          </div>
+        )}
+      </div>
     </div>
-  )
+  );
 }

@@ -1,5 +1,7 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 export const Pagination = ({
   currentPage = 1,
@@ -41,17 +43,16 @@ export const Pagination = ({
   if (totalItems <= 0) return null;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-900/90 border border-slate-800 rounded-2xl text-xs text-slate-300 shadow-lg">
-      {/* Entries Info */}
-      <div className="flex items-center gap-3">
-        <span className="text-slate-400">
-          Showing <strong className="text-white font-mono">{startItem}</strong> to{' '}
-          <strong className="text-white font-mono">{endItem}</strong> of{' '}
-          <strong className="text-orange-400 font-mono">{totalItems}</strong> entries
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border border-[#e2ece8] rounded-2xl text-xs text-slate-600 shadow-2xs">
+      <div className="flex flex-wrap items-center gap-3">
+        <span>
+          Showing <strong className="text-slate-900 tabular-nums">{startItem}</strong> to{' '}
+          <strong className="text-slate-900 tabular-nums">{endItem}</strong> of{' '}
+          <strong className="text-[#044e4a] tabular-nums">{totalItems}</strong> entries
         </span>
 
         {onPageSizeChange && (
-          <div className="flex items-center gap-1.5 pl-2 border-l border-slate-800">
+          <div className="flex items-center gap-1.5 pl-3 border-l border-[#e2ece8]">
             <span className="text-slate-500 text-[11px]">Rows:</span>
             <select
               value={pageSize}
@@ -59,7 +60,7 @@ export const Pagination = ({
                 onPageSizeChange(Number(e.target.value));
                 onPageChange(1);
               }}
-              className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-0.5 text-xs text-slate-200 focus:outline-none focus:border-orange-500 cursor-pointer"
+              className="h-7 rounded-lg border border-[#d5e3de] bg-white px-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#0d9488] cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -71,64 +72,62 @@ export const Pagination = ({
         )}
       </div>
 
-      {/* Page Buttons */}
       <div className="flex items-center gap-1">
-        {/* First Page */}
-        <button
+        <Button
+          variant="outline"
+          size="iconSm"
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}
-          className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
           title="First Page"
         >
-          <ChevronsLeft size={14} />
-        </button>
-
-        {/* Previous Page */}
-        <button
+          <ChevronsLeft className="size-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="iconSm"
           onClick={() => onPageChange(Math.max(1, currentPage - 1))}
           disabled={currentPage === 1}
-          className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
           title="Previous Page"
         >
-          <ChevronLeft size={14} />
-        </button>
+          <ChevronLeft className="size-3.5" />
+        </Button>
 
-        {/* Page Numbers */}
         <div className="flex items-center gap-1 mx-1">
           {getPageNumbers().map((num) => (
             <button
               key={num}
+              type="button"
               onClick={() => onPageChange(num)}
-              className={`w-7 h-7 rounded-lg text-xs font-mono font-bold transition cursor-pointer ${
+              className={cn(
+                'size-8 rounded-lg text-xs font-bold tabular-nums transition cursor-pointer',
                 currentPage === num
-                  ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
-                  : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
+                  ? 'bg-[#044e4a] text-white shadow-xs'
+                  : 'border border-[#e2ece8] bg-white text-slate-600 hover:bg-[#eefaf6] hover:text-slate-900'
+              )}
             >
               {num}
             </button>
           ))}
         </div>
 
-        {/* Next Page */}
-        <button
+        <Button
+          variant="outline"
+          size="iconSm"
           onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
           disabled={currentPage === totalPages}
-          className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
           title="Next Page"
         >
-          <ChevronRight size={14} />
-        </button>
-
-        {/* Last Page */}
-        <button
+          <ChevronRight className="size-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="iconSm"
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage === totalPages}
-          className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
           title="Last Page"
         >
-          <ChevronsRight size={14} />
-        </button>
+          <ChevronsRight className="size-3.5" />
+        </Button>
       </div>
     </div>
   );

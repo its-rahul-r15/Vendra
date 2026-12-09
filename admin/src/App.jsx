@@ -19,7 +19,7 @@ import { HeroConfig } from './pages/HeroConfig';
 import { Login } from './pages/Login';
 
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth() || {};
   if (!isAuthenticated || !isAdmin) {
     return <Navigate to="/login" replace />;
   }
