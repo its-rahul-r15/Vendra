@@ -30,6 +30,23 @@ export function CartPage() {
     0,
   )
 
+  const sellerGroups = Object.values(
+    items.reduce((acc, item) => {
+      const vKey = String(item.vendorId || item.vendorName || 'marketplace')
+      if (!acc[vKey]) {
+        acc[vKey] = {
+          vendorId: vKey,
+          vendorName: item.vendorName || 'Verified Seller',
+          items: [],
+          subtotal: 0,
+        }
+      }
+      acc[vKey].items.push(item)
+      acc[vKey].subtotal += (Number(item.pricePaise) || 0) * (item.quantity || 1)
+      return acc
+    }, {}),
+  )
+
   if (items.length === 0) {
     return (
       <div className="min-h-screen bg-white py-20 flex items-center justify-center">
@@ -72,7 +89,7 @@ export function CartPage() {
 
           <div className="flex items-center gap-4">
             <span className="text-xs text-[#736c6e] font-semibold hidden sm:inline-block">
-              {items.length} {items.length === 1 ? 'item' : 'items'}
+              {items.length} {items.length === 1 ? 'item' : 'items'} · {sellerGroups.length} {sellerGroups.length === 1 ? 'seller' : 'sellers'}
             </span>
             <button
               onClick={clearCart}
@@ -86,78 +103,104 @@ export function CartPage() {
         {/* 2-Column Balanced Cart Layout */}
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
-          {/* Left Column: Cart Items (8 cols) */}
-          <div className="lg:col-span-8 divide-y divide-slate-100">
-            {items.map((item) => {
-              const id = item.listingId || item.id
-              const itemTotal = (Number(item.pricePaise) || 0) * (item.quantity || 1)
-              return (
-                <div
-                  key={id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4"
-                >
-                  {/* Thumbnail & Title */}
-                  <div className="flex items-center gap-4">
-                    <div className="size-18 shrink-0 overflow-hidden rounded-xl bg-white border border-black/10 p-1">
-                      <img
-                        src={resolveImage(item.image)}
-                        alt={item.name}
-                        className="size-full object-cover rounded-lg"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#990024] block">
-                        {item.vendorName || 'Verified Seller'}
-                      </span>
-                      <h3 className="text-sm font-bold text-[#120b0d] line-clamp-1">
-                        {item.name}
-                      </h3>
-                      <p className="text-xs font-semibold text-[#736c6e]">
-                        {formatINRFromPaise(item.pricePaise || 0)} each
-                      </p>
-                    </div>
+          {/* Left Column: Seller-grouped Cart Items (8 cols) */}
+          <div className="lg:col-span-8 space-y-6">
+            {sellerGroups.map((group) => (
+              <div key={group.vendorId} className="rounded-2xl border border-slate-100 bg-white overflow-hidden">
+                <div className="flex items-center justify-between bg-slate-50/70 px-4 py-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#120b0d]">
+                    <Store className="size-3.5 text-[#990024]" />
+                    <span>{group.vendorName}</span>
                   </div>
-
-                  {/* Quantity & Item Subtotal */}
-                  <div className="flex items-center justify-between sm:justify-end gap-6 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/5">
-                    {/* Stepper */}
-                    <div className="flex h-8 items-center gap-2 rounded-lg bg-white border border-black/15 px-2 text-[#120b0d]">
-                      <button
-                        onClick={() => setQuantity(id, item.quantity - 1)}
-                        className="grid size-5 place-items-center rounded hover:bg-black/5 transition cursor-pointer"
-                        aria-label="Decrease"
-                      >
-                        <Minus className="size-3" />
-                      </button>
-                      <span className="min-w-4 text-center text-xs font-black">
-                        {item.quantity}
-                      </span>
-                      <button
-                        onClick={() => setQuantity(id, item.quantity + 1)}
-                        className="grid size-5 place-items-center rounded hover:bg-black/5 transition cursor-pointer"
-                        aria-label="Increase"
-                      >
-                        <Plus className="size-3" />
-                      </button>
-                    </div>
-
-                    <span className="text-sm font-black text-[#120b0d] min-w-18 text-right">
-                      {formatINRFromPaise(itemTotal)}
-                    </span>
-
-                    <button
-                      onClick={() => removeItem(id)}
-                      className="size-7 rounded text-[#8c8587] hover:text-rose-600 grid place-items-center transition cursor-pointer"
-                      title="Remove"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
+                  <span className="text-xs font-semibold text-[#736c6e]">
+                    Subtotal: {formatINRFromPaise(group.subtotal)}
+                  </span>
                 </div>
-              )
-            })}
 
-            <div className="pt-4 flex items-center justify-between">
+                <div className="divide-y divide-slate-100 px-4">
+                  {group.items.map((item) => {
+                    const key = item.cartKey || item.listingId || item.id
+                    const itemTotal = (Number(item.pricePaise) || 0) * (item.quantity || 1)
+                    return (
+                      <div
+                        key={key}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4"
+                      >
+                        {/* Thumbnail & Title */}
+                        <div className="flex items-center gap-4">
+                          <div className="size-18 shrink-0 overflow-hidden rounded-xl bg-white border border-black/10 p-1">
+                            <img
+                              src={resolveImage(item.image)}
+                              alt={item.name}
+                              className="size-full object-cover rounded-lg"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <h3 className="text-sm font-bold text-[#120b0d] line-clamp-1">
+                              {item.name}
+                            </h3>
+                            {(item.variantName || item.color) && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {item.variantName && (
+                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#120b0d]">
+                                    {item.variantName}
+                                  </span>
+                                )}
+                                {item.color && (
+                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#736c6e]">
+                                    Color: {item.color}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            <p className="text-xs font-semibold text-[#736c6e]">
+                              {formatINRFromPaise(item.pricePaise || 0)} each
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Quantity & Item Subtotal */}
+                        <div className="flex items-center justify-between sm:justify-end gap-6 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/5">
+                          <div className="flex h-8 items-center gap-2 rounded-lg bg-white border border-black/15 px-2 text-[#120b0d]">
+                            <button
+                              onClick={() => setQuantity(key, item.quantity - 1)}
+                              className="grid size-5 place-items-center rounded hover:bg-black/5 transition cursor-pointer"
+                              aria-label="Decrease"
+                            >
+                              <Minus className="size-3" />
+                            </button>
+                            <span className="min-w-4 text-center text-xs font-black">
+                              {item.quantity}
+                            </span>
+                            <button
+                              onClick={() => setQuantity(key, item.quantity + 1)}
+                              className="grid size-5 place-items-center rounded hover:bg-black/5 transition cursor-pointer"
+                              aria-label="Increase"
+                            >
+                              <Plus className="size-3" />
+                            </button>
+                          </div>
+
+                          <span className="text-sm font-black text-[#120b0d] min-w-18 text-right">
+                            {formatINRFromPaise(itemTotal)}
+                          </span>
+
+                          <button
+                            onClick={() => removeItem(key)}
+                            className="size-7 rounded text-[#8c8587] hover:text-rose-600 grid place-items-center transition cursor-pointer"
+                            title="Remove"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <div className="pt-2 flex items-center justify-between">
               <Link
                 to="/categories"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#736c6e] hover:text-[#120b0d] transition"

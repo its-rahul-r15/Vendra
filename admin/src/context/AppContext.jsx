@@ -13,6 +13,7 @@ const DEFAULT_APP_STATE = {
   users: [],
   toast: null,
   showToast: () => {},
+  toggleRainSurge: () => {},
   isLoading: false,
   isBackendConnected: false,
   backendError: null,
@@ -31,6 +32,10 @@ export const AppProvider = ({ children }) => {
     totalOrdersToday: 0,
     activeSellers: 0,
     pendingOrders: 0,
+    pendingApprovals: 0,
+    totalProducts: 0,
+    totalCustomers: 0,
+    totalCommission: 0,
     isMaintenanceMode: false,
   });
 
@@ -44,6 +49,8 @@ export const AppProvider = ({ children }) => {
     maintenanceMessage: 'Vendra platform par scheduled maintenance chal rahi hai. Hum jald wapas aayenge.',
     enableCOD: true,
     enableWallet: false,
+    rainSurgeActive: false,
+    rainSurgeFee: 15,
   });
 
   const [categories, setCategories] = useState([]);
@@ -76,6 +83,7 @@ export const AppProvider = ({ children }) => {
         catRes,
         userRes,
         bootstrapRes,
+        feesRes,
       ] = await Promise.allSettled([
         api.getDashboard(),
         api.getOrders({ limit: 100 }),
@@ -83,6 +91,7 @@ export const AppProvider = ({ children }) => {
         api.getCategories(),
         api.getUsers({ limit: 100 }),
         api.getBootstrapConfig(),
+        api.getFees(),
       ]);
 
       // Normalize Dashboard Stats
@@ -99,6 +108,10 @@ export const AppProvider = ({ children }) => {
           totalOrdersToday: totalOrders,
           pendingOrders: activeOrders,
           activeSellers,
+          pendingApprovals: d.sellers?.pendingApprovals ?? 0,
+          totalProducts: d.catalog?.totalProducts ?? 0,
+          totalCustomers: d.users?.customers ?? d.users?.total ?? 0,
+          totalCommission: paiseToRupees(d.finance?.totalCommissionPaise ?? 0),
         }));
       }
 
@@ -132,6 +145,8 @@ export const AppProvider = ({ children }) => {
             // Include invoice and refund data from backend
             invoice: ord.invoice || { status: 'NOT_GENERATED' },
             refund: ord.refund || { status: 'NONE' },
+            returnRequest: ord.returnRequest || { status: 'NONE' },
+            shipping: ord.shipping || {},
             payment: ord.payment || { status: 'pending', method: 'ONLINE' },
             vertical: ord.vertical || 'food',
           };
@@ -168,7 +183,10 @@ export const AppProvider = ({ children }) => {
             rating: ratingValue,
             isOpen: r.isOpen !== undefined ? Boolean(r.isOpen) : (r.isAcceptingOrders !== false && r.isActive !== false),
             isVerified: Boolean(r.isVerified ?? r.isApproved),
-            commissionRate: r.commissionRate || 10,
+            approvalStatus: r.approval?.status || 'approved',
+            commissionRate: r.commission?.percent ?? r.commissionRate ?? 15,
+            commissionFlatPaise: r.commission?.flatPaise ?? 0,
+            kyc: r.kyc || {},
             phone: r.phone || r.contact?.phone || 'N/A',
             locality: r.address ? `${r.address.street || r.address.line1 || ''}, ${r.address.city || ''}` : 'City Centre',
             itemCount: r.itemCount ?? r.totalItems ?? null,
@@ -204,6 +222,7 @@ export const AppProvider = ({ children }) => {
           avatar: u.avatar || '',
           role: (u.role || 'CUSTOMER').toUpperCase(),
           ordersCount: u.totalOrders || u.ordersCount || 0,
+          addresses: Array.isArray(u.addresses) ? u.addresses : [],
           status: u.isActive !== false ? 'ACTIVE' : 'BLOCKED',
           createdAt: u.createdAt || null,
         }));
@@ -237,6 +256,15 @@ export const AppProvider = ({ children }) => {
         }
       }
 
+      if (feesRes.status === 'fulfilled' && feesRes.value) {
+        const f = feesRes.value;
+        setRemoteConfig((prev) => ({
+          ...prev,
+          rainSurgeActive: Boolean(f.surgeFeeEnabled),
+          rainSurgeFee: paiseToRupees(f.surgeFee || 0),
+        }));
+      }
+
     } catch (err) {
       console.warn('Backend connection notice:', err.message);
       setIsBackendConnected(false);
@@ -259,18 +287,37 @@ export const AppProvider = ({ children }) => {
   // ── REAL MUTATION METHODS ──
 
   // 1. Update Order Status in Real MongoDB
-  const updateOrderStatus = async (orderId, newStatus) => {
+  const updateOrderStatus = async (orderId, newStatus, reason = 'Admin manual status override') => {
     try {
       const targetOrder = orders.find((o) => o.id === orderId);
       const targetId = targetOrder?.rawId || orderId;
 
-      await api.updateOrderStatus(targetId, newStatus);
+      await api.updateOrderStatus(targetId, newStatus, reason);
       showToast(`Order status updated to ${newStatus} in database!`);
       setOrders((prev) =>
         prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
       );
     } catch (err) {
       showToast(`Failed to update order: ${err.response?.data?.message || err.message}`, 'error');
+    }
+  };
+
+  // Toggle Rain & Surge Pricing in FeeConfig
+  const toggleRainSurge = async () => {
+    const nextActive = !remoteConfig.rainSurgeActive;
+    const feeRupees = remoteConfig.rainSurgeFee || 15;
+    try {
+      await api.updateFees({
+        surgeFeeEnabled: nextActive,
+        surgeFee: rupeesToPaise(feeRupees),
+      });
+      setRemoteConfig((prev) => ({ ...prev, rainSurgeActive: nextActive, rainSurgeFee: feeRupees }));
+      showToast(
+        nextActive ? `Rain & Surge (+₹${feeRupees}) activated` : 'Rain & Surge deactivated',
+        nextActive ? 'warning' : 'success'
+      );
+    } catch (err) {
+      showToast(`Failed to update surge fee: ${err.message}`, 'error');
     }
   };
 
@@ -295,27 +342,65 @@ export const AppProvider = ({ children }) => {
   };
 
   // 3. Toggle Maintenance Mode
-  const toggleMaintenanceMode = () => {
+  const toggleMaintenanceMode = async () => {
     const nextState = !remoteConfig.isMaintenanceMode;
-    setRemoteConfig((prev) => ({ ...prev, isMaintenanceMode: nextState }));
-    setStats((prev) => ({ ...prev, isMaintenanceMode: nextState }));
-    showToast(
-      nextState
-        ? '⚠️ MAINTENANCE MODE is now LIVE! Checkout locked for customers.'
-        : 'Maintenance mode deactivated. Customer apps back online!',
-      nextState ? 'warning' : 'success'
-    );
+    try {
+      await api.updateHomeConfig({
+        remoteSettings: {
+          versioning: {
+            minSupportedVersion: remoteConfig.minSupportedVersion,
+            latestVersion: remoteConfig.latestVersion,
+            playStoreUrl: remoteConfig.playStoreUrl,
+          },
+          maintenance: {
+            isUnderMaintenance: nextState,
+            message: remoteConfig.maintenanceMessage,
+          },
+          featureFlags: {
+            enableCOD: remoteConfig.enableCOD,
+            enableWallet: remoteConfig.enableWallet,
+          },
+        },
+      });
+      setRemoteConfig((prev) => ({ ...prev, isMaintenanceMode: nextState }));
+      setStats((prev) => ({ ...prev, isMaintenanceMode: nextState }));
+      showToast(
+        nextState
+          ? '⚠️ MAINTENANCE MODE is now LIVE! Checkout locked for customers.'
+          : 'Maintenance mode deactivated. Customer apps back online!',
+        nextState ? 'warning' : 'success'
+      );
+    } catch (err) {
+      showToast(`Failed to toggle maintenance mode: ${err.message}`, 'error');
+    }
   };
 
   // 4. Update Remote Config
   const updateConfig = async (newConfig) => {
     try {
+      await api.updateHomeConfig({
+        remoteSettings: {
+          versioning: {
+            minSupportedVersion: newConfig.minSupportedVersion,
+            latestVersion: newConfig.latestVersion,
+            playStoreUrl: newConfig.playStoreUrl,
+          },
+          maintenance: {
+            isUnderMaintenance: Boolean(newConfig.isMaintenanceMode),
+            message: newConfig.maintenanceMessage,
+          },
+          featureFlags: {
+            enableCOD: Boolean(newConfig.enableCOD),
+            enableWallet: Boolean(newConfig.enableWallet),
+          },
+        },
+      });
       setRemoteConfig(newConfig);
       setStats((prev) => ({
         ...prev,
-        isMaintenanceMode: newConfig.isMaintenanceMode,
+        isMaintenanceMode: Boolean(newConfig.isMaintenanceMode),
       }));
-      showToast('Settings saved!');
+      showToast('Remote settings saved to backend!');
     } catch (err) {
       showToast(`Failed to save settings: ${err.message}`, 'error');
     }
@@ -366,6 +451,7 @@ export const AppProvider = ({ children }) => {
         remoteConfig,
         updateConfig,
         toggleMaintenanceMode,
+        toggleRainSurge,
         categories,
         setCategories,
         products,

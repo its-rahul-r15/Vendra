@@ -5,7 +5,7 @@ const { formatResponse } = require('../../common/response');
 
 class CheckoutController {
   async createSession(req, res) {
-    const { items, address, couponCode, paymentMethod } = req.body;
+    const { items, address, couponCode, paymentMethod, deliveryInstructions } = req.body;
     const idempotencyKey = req.headers['x-idempotency-key'] || req.body.idempotencyKey;
 
     const result = await checkoutService.createSession({
@@ -14,6 +14,7 @@ class CheckoutController {
       address,
       couponCode,
       paymentMethod,
+      deliveryInstructions,
       idempotencyKey,
       actor: req.user,
     });
@@ -22,7 +23,7 @@ class CheckoutController {
   }
 
   async getSession(req, res) {
-    const session = await checkoutService.getSession(req.params.id);
+    const session = await checkoutService.getSession(req.params.id, req.user);
     return res.json(formatResponse({ session }));
   }
 }

@@ -4,9 +4,20 @@ const mongoose = require('mongoose');
 
 const cartItemSchema = new mongoose.Schema(
   {
-    menuItem: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: true },
+    type: { type: String, enum: ['menu_item', 'listing'], default: 'menu_item' },
+    cartKey: { type: String },
+    menuItem: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem' },
+    listingId: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorListing' },
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
+    vendorName: { type: String },
     name: { type: String, required: true },
-    price: { type: Number, required: true },
+    variantName: { type: String },
+    color: { type: String },
+    unit: { type: String, default: 'unit' },
+    image: { type: String, default: '' },
+    price: { type: Number, required: true }, // paise for V2 listings; legacy units for menuItem
+    pricePaise: { type: Number },
+    mrpPaise: { type: Number },
     quantity: { type: Number, required: true, min: 1, max: 50 },
   },
   { _id: true }
@@ -33,7 +44,7 @@ const cartSchema = new mongoose.Schema(
 );
 
 cartSchema.virtual('subtotal').get(function () {
-  return this.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  return this.items.reduce((sum, item) => sum + (item.pricePaise ?? item.price ?? 0) * item.quantity, 0);
 });
 
 cartSchema.index({ user: 1 });

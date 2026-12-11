@@ -373,7 +373,15 @@ class VendorService {
     const storeMatch = buildStoreOrderMatch(vendor);
     const dateMatch = { createdAt: { $gte: sinceDate, $lte: untilDate } };
 
-    const [ordersInPeriod, lowStockListings, activeProductCount, pendingReturnsCount] = await Promise.all([
+    const [
+      ordersInPeriod,
+      lowStockListings,
+      activeProductCount,
+      totalProductCount,
+      pendingReturnsCount,
+      recentOrders,
+      balanceInfo,
+    ] = await Promise.all([
       Order.find({ ...storeMatch, ...dateMatch })
         .select('orderStatus status pricing totalAmount subtotal items createdAt payment returnRequest')
         .lean(),
@@ -387,7 +395,19 @@ class VendorService {
         .limit(10)
         .lean(),
       VendorListing.countDocuments({ vendorId: vendor._id, status: 'active' }),
+      VendorListing.countDocuments({ vendorId: vendor._id, status: { $ne: 'archived' } }),
       Order.countDocuments({ ...storeMatch, 'returnRequest.status': 'REQUESTED' }),
+      Order.find(storeMatch)
+        .populate('customerId', 'name')
+        .populate('user', 'name')
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('orderNumber orderStatus status pricing totalAmount items createdAt customerId user')
+        .lean(),
+      ledgerService.getVendorBalance(vendor._id).catch(() => ({
+        availableForPayoutPaise: 0,
+        reservedForPendingPayoutsPaise: 0,
+      })),
     ]);
 
     let grossRevenuePaise = 0;
@@ -457,12 +477,16 @@ class VendorService {
         grossRevenuePaise,
         avgOrderValuePaise,
         activeProducts: activeProductCount,
+        totalProducts: totalProductCount,
         lowStockCount: lowStockListings.length,
         pendingReturnsCount,
+        availableBalancePaise: balanceInfo.availableForPayoutPaise || 0,
+        pendingPayoutsPaise: balanceInfo.reservedForPendingPayoutsPaise || 0,
       },
       salesTrend,
       topProducts,
       lowStockItems: lowStockListings,
+      recentOrders,
     };
   }
 
@@ -555,7 +579,14 @@ class VendorService {
       media,
       tags: data.tags || [],
       searchTerms: data.tags || [],
-      attributes: { unit: data.unit || 'piece' },
+      attributes: {
+        unit: data.unit || 'piece',
+        ...(data.sku ? { sku: data.sku, barcode: data.sku } : {}),
+        ...(Array.isArray(data.colors) ? { colors: data.colors } : {}),
+        ...(data.weightGrams !== undefined ? { weightGrams: Number(data.weightGrams) } : {}),
+        ...(data.dimensions ? { dimensions: data.dimensions } : {}),
+      },
+      specifications: Array.isArray(data.specifications) ? data.specifications : [],
       tax: { gstPercent: Number(data.gstPercent ?? 5) },
       status: data.status === 'draft' ? 'draft' : 'active',
       createdBy: { userId: actor.id, role: actor.role },
@@ -617,6 +648,14 @@ class VendorService {
     if (data.description !== undefined) item.description = data.description;
     if (data.categoryId !== undefined) item.categoryId = data.categoryId;
     if (data.unit !== undefined) item.attributes.unit = data.unit;
+    if (data.sku !== undefined) {
+      item.attributes.sku = data.sku;
+      item.attributes.barcode = data.sku;
+    }
+    if (data.colors !== undefined) item.attributes.colors = data.colors;
+    if (data.weightGrams !== undefined) item.attributes.weightGrams = Number(data.weightGrams);
+    if (data.dimensions !== undefined) item.attributes.dimensions = data.dimensions;
+    if (data.specifications !== undefined) item.specifications = data.specifications;
     if (data.gstPercent !== undefined) item.tax.gstPercent = Number(data.gstPercent);
     if (data.tags !== undefined) {
       item.tags = data.tags;
@@ -645,6 +684,7 @@ class VendorService {
     if (data.isMadeToOrder !== undefined) listing.isMadeToOrder = Boolean(data.isMadeToOrder);
     if (data.leadTimeDays !== undefined) listing.leadTimeDays = Number(data.leadTimeDays);
 
+    const prevAvailable = Number(listing.stock?.available ?? 0);
     if (data.stock !== undefined) {
       if (data.stock.track !== undefined) listing.stock.track = Boolean(data.stock.track);
       if (data.stock.available !== undefined) listing.stock.available = Number(data.stock.available);
@@ -656,6 +696,23 @@ class VendorService {
       (listing.isMadeToOrder || !listing.stock?.track || (listing.stock?.available || 0) > 0);
     listing.version += 1;
     await listing.save();
+
+    if (data.stock?.available !== undefined && Number(data.stock.available) !== prevAvailable) {
+      const InventoryMovement = require('../inventory/inventoryMovement.model');
+      await InventoryMovement.create({
+        listingId: listing._id,
+        vendorId: vendor._id,
+        delta: Number(data.stock.available) - prevAvailable,
+        reason: 'SELLER_ADJUST',
+        actor: { id: actor.id, role: actor.role || 'merchant_owner' },
+        snapshot: {
+          availableBefore: prevAvailable,
+          availableAfter: Number(data.stock.available),
+          reservedBefore: listing.stock?.reserved || 0,
+          reservedAfter: listing.stock?.reserved || 0,
+        },
+      }).catch(() => {});
+    }
 
     await auditService.log({
       actor,
@@ -759,6 +816,52 @@ class VendorService {
       .lean();
     if (!order) throw new NotFoundError('Order not found in your store', ERROR_CODES.NOT_FOUND);
     return order;
+  }
+
+  async getSellerOrderInvoicePdf(vendor, orderId) {
+    const storeMatch = buildStoreOrderMatch(vendor);
+    const order = await Order.findOne({ _id: orderId, ...storeMatch })
+      .populate('customerId', 'name email phone')
+      .populate('user', 'name email phone')
+      .populate('vendorId', 'name address phone kyc')
+      .populate('restaurant', 'name address phone');
+    if (!order) throw new NotFoundError('Order not found in your store', ERROR_CODES.NOT_FOUND);
+
+    if (!order.invoice || order.invoice.status === 'NOT_GENERATED') {
+      const taxPaise = order.pricing?.taxPaise || 0;
+      const halfTax = Math.round(taxPaise / 2);
+      order.invoice = {
+        status: 'GENERATED',
+        invoiceNumber: `INV-${new Date().getFullYear()}-${String(order.orderNumber || order._id).slice(-6)}`,
+        gstNumber: vendor.kyc?.gstNumber || '',
+        gstBreakdown: { cgstPaise: halfTax, sgstPaise: halfTax, igstPaise: 0, totalTaxPaise: taxPaise },
+        generatedAt: new Date(),
+      };
+      await order.save();
+    }
+
+    const invoicePdfService = require('../../services/invoicePdf.service');
+    const pdfBuffer = await invoicePdfService.generateInvoicePdf(order.toObject());
+    return { pdfBuffer, order };
+  }
+
+  async getSellerInventoryMovements(vendor, { listingId = null, page = 1, limit = 30 } = {}) {
+    const InventoryMovement = require('../inventory/inventoryMovement.model');
+    const filter = { vendorId: vendor._id };
+    if (listingId) filter.listingId = listingId;
+    const p = Math.max(1, Number(page) || 1);
+    const l = Math.min(100, Math.max(1, Number(limit) || 30));
+    const [movements, total] = await Promise.all([
+      InventoryMovement.find(filter)
+        .populate({ path: 'listingId', populate: { path: 'itemId', select: 'name' } })
+        .populate('orderId', 'orderNumber')
+        .sort({ createdAt: -1 })
+        .skip((p - 1) * l)
+        .limit(l)
+        .lean(),
+      InventoryMovement.countDocuments(filter),
+    ]);
+    return { movements, total, page: p, limit: l, totalPages: Math.max(1, Math.ceil(total / l)) };
   }
 
   async updateSellerOrderStatus(vendor, orderId, { status, reason, shipping, sellerNotes }, actor) {
@@ -958,7 +1061,7 @@ class VendorService {
         { $group: { _id: null, total: { $sum: '$netPayablePaise' } } },
       ]),
       Settlement.aggregate([
-        { $match: { vendorId: vendor._id, status: { $in: ['DRAFT', 'APPROVED'] } } },
+        { $match: { vendorId: vendor._id, status: { $in: ['REQUESTED', 'DRAFT', 'APPROVED'] } } },
         { $group: { _id: null, total: { $sum: '$netPayablePaise' } } },
       ]),
     ]);
@@ -1013,6 +1116,17 @@ class VendorService {
     });
   }
 
+  async requestSellerPayout(vendor, payload, actor) {
+    const settlement = await ledgerService.requestSellerPayout(vendor, payload, actor);
+    await auditService.log({
+      actor,
+      action: 'SELLER_PAYOUT_REQUESTED',
+      entity: { type: 'Settlement', id: settlement._id },
+      after: settlement.toObject(),
+    });
+    return settlement;
+  }
+
   // ── Seller Dashboard: Reviews & Replies ───────────────────────────
 
   async listSellerReviews(vendor, { rating, replied, page = 1, limit = 20 } = {}) {
@@ -1045,8 +1159,13 @@ class VendorService {
       Review.countDocuments(filter),
     ]);
 
+    const enrichedReviews = reviews.map((rev) => ({
+      ...rev,
+      productName: rev.order?.items?.[0]?.name || null,
+    }));
+
     return {
-      reviews,
+      reviews: enrichedReviews,
       ratingAverage: vendor.ratingAverage || 0,
       ratingCount: vendor.ratingCount || 0,
       total,
@@ -1054,6 +1173,38 @@ class VendorService {
       limit: l,
       totalPages: Math.max(1, Math.ceil(total / l)),
     };
+  }
+
+  async listSellerQuestions(vendor, { page = 1, limit = 30 } = {}) {
+    const ProductQuestion = require('../catalog/productQuestion.model');
+    const p = Math.max(1, Number(page) || 1);
+    const l = Math.min(50, Math.max(1, Number(limit) || 30));
+    const [questions, total] = await Promise.all([
+      ProductQuestion.find({ vendorId: vendor._id, isVisible: true })
+        .populate('userId', 'name avatar')
+        .populate({ path: 'listingId', populate: { path: 'itemId', select: 'name media' } })
+        .sort({ createdAt: -1 })
+        .skip((p - 1) * l)
+        .limit(l)
+        .lean(),
+      ProductQuestion.countDocuments({ vendorId: vendor._id, isVisible: true }),
+    ]);
+    return { questions, total, page: p, limit: l, totalPages: Math.max(1, Math.ceil(total / l)) };
+  }
+
+  async answerSellerQuestion(vendor, questionId, text, actor) {
+    const ProductQuestion = require('../catalog/productQuestion.model');
+    const q = await ProductQuestion.findOne({ _id: questionId, vendorId: vendor._id });
+    if (!q) throw new NotFoundError('Question not found', ERROR_CODES.NOT_FOUND);
+    const answerText = String(text || '').trim();
+    if (answerText.length < 2) throw new ValidationError('Answer cannot be empty');
+    q.answer = {
+      text: answerText,
+      answeredBy: actor.id,
+      answeredAt: new Date(),
+    };
+    await q.save();
+    return q;
   }
 
   async replyToReview(vendor, reviewId, text, actor) {

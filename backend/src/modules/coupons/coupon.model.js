@@ -15,6 +15,7 @@ const couponSchema = new mongoose.Schema(
     perUserLimit: { type: Number, default: 1 },
     usedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant' },
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
     expiresAt: { type: Date, required: true },
     isActive: { type: Boolean, default: true },
   },

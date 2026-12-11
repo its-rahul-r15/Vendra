@@ -198,9 +198,12 @@ export function CheckoutPage() {
           items: cart.items.map((item) => ({
             listingId: item.listingId || item.id,
             quantity: item.quantity,
+            variantName: item.variantName || undefined,
+            color: item.color || undefined,
           })),
           paymentMethod,
           address: commonAddress,
+          deliveryInstructions: deliveryInstructions.trim() || undefined,
           couponCode: appliedCoupon?.coupon?.code || undefined,
           idempotencyKey,
         })
@@ -219,10 +222,18 @@ export function CheckoutPage() {
         })
       }
 
+      const ordersCount = orderResult?.orders?.length || (orderResult?.order ? 1 : 0)
+      const sessionId = orderResult?.session?._id
       const orderId =
         orderResult?.orders?.[0]?._id ||
         orderResult?.order?._id ||
         orderResult?._id
+      const destinationUrl =
+        ordersCount > 1 && sessionId
+          ? `/orders?checkout=${sessionId}`
+          : orderId
+            ? `/orders/${orderId}`
+            : '/orders'
 
       // ── Handle Online Payment (Razorpay Popup) ──
       if (paymentMethod === 'ONLINE') {
@@ -236,15 +247,19 @@ export function CheckoutPage() {
           orderResult?.payment?.keyId ||
           import.meta.env.VITE_RAZORPAY_KEY_ID
 
+        const payableAmount = orderResult?.amountPaise ?? grandTotalPaise
         const scriptLoaded = await loadRazorpayScript()
 
         if (scriptLoaded && window.Razorpay && razorpayOrderId) {
           const options = {
             key: razorpayKey,
-            amount: grandTotalPaise,
+            amount: payableAmount,
             currency: 'INR',
             name: 'Vendra',
-            description: `Order Payment (#${orderResult?.orders?.[0]?.orderNumber || orderResult?.order?.orderNumber || 'New'})`,
+            description:
+              ordersCount > 1
+                ? `Checkout (${ordersCount} Seller Orders)`
+                : `Order Payment (#${orderResult?.orders?.[0]?.orderNumber || orderResult?.order?.orderNumber || 'New'})`,
             order_id: razorpayOrderId,
             prefill: {
               name: user?.name || '',
@@ -258,8 +273,7 @@ export function CheckoutPage() {
               ondismiss: () => {
                 setSubmitting(false)
                 toast('Payment cancelled. You can complete it anytime from My Orders.', 'info')
-                if (orderId) navigate(`/orders/${orderId}`)
-                else navigate('/orders')
+                navigate(destinationUrl)
               },
             },
             handler: async (response) => {
@@ -269,16 +283,19 @@ export function CheckoutPage() {
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
                   orderId,
-                  sessionId: orderResult?.session?._id,
+                  sessionId,
                 })
                 await clearCart()
-                toast('Payment verified! Order placed successfully.', 'success')
-                if (orderId) navigate(`/orders/${orderId}`)
-                else navigate('/orders')
+                toast(
+                  ordersCount > 1
+                    ? `Payment verified! ${ordersCount} seller orders placed.`
+                    : 'Payment verified! Order placed successfully.',
+                  'success'
+                )
+                navigate(destinationUrl)
               } catch (confirmErr) {
                 toast(confirmErr.message || 'Payment verification failed', 'error')
-                if (orderId) navigate(`/orders/${orderId}`)
-                else navigate('/orders')
+                navigate(destinationUrl)
               }
             },
           }
@@ -287,27 +304,25 @@ export function CheckoutPage() {
           rzp.on('payment.failed', function (resp) {
             setSubmitting(false)
             toast(`Payment failed: ${resp.error.description || resp.error.reason}`, 'error')
-            if (orderId) navigate(`/orders/${orderId}`)
-            else navigate('/orders')
+            navigate(destinationUrl)
           })
           rzp.open()
           return
         } else {
-          // If Razorpay SDK not available (e.g. adblocker or test mode), still place order
           await clearCart()
           toast('Order registered! Please complete payment.', 'info')
-          if (orderId) navigate(`/orders/${orderId}`)
-          else navigate('/orders')
+          navigate(destinationUrl)
         }
       } else {
         // ── Handle COD (Cash / Pay on Delivery) ──
         await clearCart()
-        toast('Order placed successfully! Pay on delivery.', 'success')
-        if (orderId) {
-          navigate(`/orders/${orderId}`)
-        } else {
-          navigate('/orders')
-        }
+        toast(
+          ordersCount > 1
+            ? `${ordersCount} seller orders placed! Pay on delivery.`
+            : 'Order placed successfully! Pay on delivery.',
+          'success'
+        )
+        navigate(destinationUrl)
       }
     } catch (err) {
       toast(err.message || 'Failed to place order', 'error')

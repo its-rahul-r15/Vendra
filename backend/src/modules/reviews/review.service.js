@@ -127,4 +127,39 @@ async function getRestaurantReviews(restaurantId, queryParams) {
   return { reviews, meta: buildPaginationMeta(total, page, limit) };
 }
 
-module.exports = { createReview, getUserReviews, getRestaurantReviews, updateRestaurantRating };
+async function getProductReviews(listingId, queryParams = {}) {
+  const mongoose = require('mongoose');
+  const { page, limit, skip } = getPagination(queryParams);
+  const filter = { listingId, isVisible: true };
+
+  const [reviews, total, statsAgg] = await Promise.all([
+    Review.find(filter)
+      .populate('user', 'name avatar')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Review.countDocuments(filter),
+    mongoose.Types.ObjectId.isValid(listingId)
+      ? Review.aggregate([
+          { $match: { listingId: new mongoose.Types.ObjectId(listingId), isVisible: true } },
+          {
+            $group: {
+              _id: null,
+              average: { $avg: '$rating' },
+              count: { $sum: 1 },
+            },
+          },
+        ])
+      : Promise.resolve([]),
+  ]);
+
+  const stats = {
+    average: Math.round(((statsAgg[0]?.average || 0) * 10)) / 10,
+    count: statsAgg[0]?.count || total,
+  };
+
+  return { reviews, stats, meta: buildPaginationMeta(total, page, limit) };
+}
+
+module.exports = { createReview, getUserReviews, getRestaurantReviews, getProductReviews, updateRestaurantRating };

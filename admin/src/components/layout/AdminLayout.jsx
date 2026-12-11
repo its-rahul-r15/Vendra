@@ -23,6 +23,8 @@ import {
   History,
   RefreshCw,
   X,
+  Landmark,
+  MessageSquare,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { useAuth } from '@/context/AuthContext';
@@ -56,12 +58,16 @@ const NAV_GROUPS = [
   },
   {
     label: 'Order Management',
-    items: [{ name: 'Orders', path: '/orders', icon: ShoppingBag, badgeKey: 'activeOrders' }],
+    items: [
+      { name: 'Orders', path: '/orders', icon: ShoppingBag, badgeKey: 'activeOrders' },
+      { name: 'Payouts & Returns', path: '/payouts', icon: Landmark },
+    ],
   },
   {
     label: 'User Management',
     items: [
       { name: 'Users', path: '/users', icon: Users },
+      { name: 'Support & Reviews', path: '/support', icon: MessageSquare },
       {
         name: 'Sellers',
         path: '/sellers',

@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle, Eye, PackageCheck, RefreshCw, Search, Truck, X, XCircle } from 'lucide-react'
+import {
+  CheckCircle,
+  Download,
+  Eye,
+  PackageCheck,
+  RefreshCw,
+  Search,
+  Truck,
+  X,
+  XCircle,
+} from 'lucide-react'
 import { vendorsApi } from '@/api'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
@@ -70,11 +80,12 @@ export function SellerOrdersTab({ vendor }) {
     setNotesDraft(order.sellerNotes || '')
   }
 
-  async function handleTransition(orderId, targetStatus, includeShipping = false) {
+  async function handleTransition(orderId, targetStatus, includeShipping = false, reasonText = '') {
     setUpdatingId(orderId)
     try {
       const payload = { status: targetStatus }
       if (includeShipping) payload.shipping = shippingForm
+      if (reasonText) payload.reason = reasonText
       const updated = await vendorsApi.updateOrderStatus(orderId, payload, vendor._id)
       toast(`Order updated to ${targetStatus.replace(/_/g, ' ')}`, 'success')
       if (selectedOrder?._id === orderId) setSelectedOrder(updated)
@@ -83,6 +94,23 @@ export function SellerOrdersTab({ vendor }) {
       toast(err.message || 'Could not update order', 'error')
     } finally {
       setUpdatingId('')
+    }
+  }
+
+  async function handleDownloadInvoice(order) {
+    if (!order?._id) return
+    try {
+      const blob = await vendorsApi.downloadOrderInvoice(order._id, vendor._id)
+      const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `invoice-${order.orderNumber || order._id}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      toast(err.message || 'Could not download invoice', 'error')
     }
   }
 
@@ -285,7 +313,14 @@ export function SellerOrdersTab({ vendor }) {
                                 <button
                                   type="button"
                                   disabled={updatingId === order._id}
-                                  onClick={() => handleTransition(order._id, 'CANCELLED')}
+                                  onClick={() => {
+                                    const reason = window.prompt(
+                                      'Optional reason for cancelling this order:',
+                                      '',
+                                    )
+                                    if (reason === null) return
+                                    handleTransition(order._id, 'CANCELLED', false, reason.trim())
+                                  }}
                                   className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 transition cursor-pointer"
                                   title="Cancel Order"
                                 >
@@ -380,21 +415,100 @@ export function SellerOrdersTab({ vendor }) {
                   Status: {String(selectedOrder.orderStatus || selectedOrder.status).replace(/_/g, ' ')}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="size-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center cursor-pointer"
-              >
-                <X className="size-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadInvoice(selectedOrder)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5e3de] bg-[#fafdfc] px-3 py-1.5 text-xs font-bold text-[#044e4a] hover:bg-[#eefaf6] cursor-pointer"
+                >
+                  <Download className="size-3.5" />
+                  <span>Invoice PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="size-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="rounded-xl border border-[#e2ece8] bg-[#fafdfc] p-3.5 text-xs space-y-1">
-              <p className="font-bold text-slate-800">Shipping Address</p>
-              <p className="text-slate-600">
-                {selectedOrder.deliveryAddress?.line1}, {selectedOrder.deliveryAddress?.city},{' '}
-                {selectedOrder.deliveryAddress?.state} — {selectedOrder.deliveryAddress?.pincode}
-              </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#e2ece8] bg-[#fafdfc] p-3.5 text-xs space-y-1">
+                <p className="font-bold text-slate-800">Customer Details</p>
+                <p className="font-semibold text-slate-900">
+                  {selectedOrder.customerId?.name || selectedOrder.user?.name || 'Customer'}
+                </p>
+                {selectedOrder.customerId?.phone || selectedOrder.user?.phone ? (
+                  <p className="text-slate-600">
+                    {selectedOrder.customerId?.phone || selectedOrder.user?.phone}
+                  </p>
+                ) : null}
+                {selectedOrder.customerId?.email || selectedOrder.user?.email ? (
+                  <p className="text-slate-500 truncate">
+                    {selectedOrder.customerId?.email || selectedOrder.user?.email}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="rounded-xl border border-[#e2ece8] bg-[#fafdfc] p-3.5 text-xs space-y-1">
+                <p className="font-bold text-slate-800">Shipping Address</p>
+                <p className="text-slate-600">
+                  {selectedOrder.deliveryAddress?.line1}, {selectedOrder.deliveryAddress?.city},{' '}
+                  {selectedOrder.deliveryAddress?.state} — {selectedOrder.deliveryAddress?.pincode}
+                </p>
+                {selectedOrder.deliveryInstructions ? (
+                  <p className="text-[11px] text-amber-700 font-medium">
+                    Note: {selectedOrder.deliveryInstructions}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Line Items & Pricing */}
+            <div className="rounded-xl border border-[#e2ece8] bg-white p-3.5 text-xs space-y-2">
+              <p className="font-bold text-slate-800">Order Items</p>
+              <div className="divide-y divide-[#edf4f1]">
+                {(selectedOrder.items || []).map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 py-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">
+                        {item.quantity}x {item.name}
+                      </p>
+                      {(item.variantName || item.color) ? (
+                        <p className="text-[11px] text-slate-500">
+                          {[item.variantName, item.color].filter(Boolean).join(' • ')}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {formatINRFromPaise(
+                        Number(item.totalPaise) ||
+                          (Number(item.unitPricePaise) || 0) * (item.quantity || 1) ||
+                          Math.round((Number(item.price) || 0) * 100 * (item.quantity || 1)),
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-[#e2ece8] pt-2 space-y-1 text-[11px] text-slate-600">
+                <div className="flex justify-between">
+                  <span>Payment ({selectedOrder.payment?.method || 'COD'})</span>
+                  <span className="font-semibold uppercase text-slate-800">
+                    {selectedOrder.payment?.status || 'PENDING'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs font-extrabold text-slate-900 pt-1">
+                  <span>Order Total</span>
+                  <span>
+                    {formatINRFromPaise(
+                      Number(selectedOrder.pricing?.totalPaise) ||
+                        Math.round((Number(selectedOrder.totalAmount) || 0) * 100),
+                    )}
+                  </span>
+                </div>
+              </div>
             </div>
 
             <div className="space-y-3 rounded-2xl border border-[#e2ece8] bg-[#f7fbfa] p-4">

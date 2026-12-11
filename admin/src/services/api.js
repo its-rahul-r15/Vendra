@@ -117,6 +117,68 @@ export const api = {
     const res = await apiClient.post('/restaurants', payload);
     return res.data?.data;
   },
+  createVendor: async (payload) => {
+    const res = await apiClient.post('/vendors', payload);
+    return res.data?.data?.vendor || res.data?.data;
+  },
+  updateVendor: async (vendorId, payload) => {
+    const res = await apiClient.patch(`/vendors/${vendorId}`, payload);
+    return res.data?.data?.vendor || res.data?.data;
+  },
+  createVendorProduct: async (payload) => {
+    const res = await apiClient.post('/catalog/items/vendor', payload);
+    return res.data?.data;
+  },
+  updateSellerCommission: async (vendorId, payload) => {
+    const res = await apiClient.patch(`/admin/sellers/${vendorId}/commission`, payload);
+    return res.data?.data?.vendor;
+  },
+  getSellerEarnings: async (vendorId) => {
+    const res = await apiClient.get(`/admin/sellers/${vendorId}/earnings`);
+    return res.data?.data;
+  },
+  getSellerOrders: async (vendorId, params = {}) => {
+    const res = await apiClient.get(`/admin/sellers/${vendorId}/orders`, { params });
+    return res.data?.data;
+  },
+  suspendSeller: async (vendorId, reason) => {
+    const res = await apiClient.post(`/admin/sellers/${vendorId}/suspend`, { reason });
+    return res.data?.data?.vendor;
+  },
+  reactivateSeller: async (vendorId) => {
+    const res = await apiClient.post(`/admin/sellers/${vendorId}/reactivate`);
+    return res.data?.data?.vendor;
+  },
+
+  // Payouts, Settlements, Payments & Returns
+  getPayouts: async (params = {}) => {
+    const res = await apiClient.get('/admin/payouts', { params });
+    return res.data?.data;
+  },
+  createPayout: async (payload) => {
+    const res = await apiClient.post('/admin/payouts', payload);
+    return res.data?.data?.settlement;
+  },
+  approvePayout: async (id) => {
+    const res = await apiClient.post(`/admin/payouts/${id}/approve`);
+    return res.data?.data?.settlement;
+  },
+  rejectPayout: async (id, reason) => {
+    const res = await apiClient.post(`/admin/payouts/${id}/reject`, { reason });
+    return res.data?.data?.settlement;
+  },
+  markPayoutPaid: async (id, payload) => {
+    const res = await apiClient.post(`/admin/payouts/${id}/mark-paid`, payload);
+    return res.data?.data?.settlement;
+  },
+  getPayments: async (params = {}) => {
+    const res = await apiClient.get('/admin/payments', { params });
+    return res.data?.data;
+  },
+  getReturns: async (params = {}) => {
+    const res = await apiClient.get('/admin/returns', { params });
+    return res.data?.data;
+  },
 
   // Seller Applications (Onboarding)
   getSellerApplications: async (params = {}) => {
@@ -197,6 +259,22 @@ export const api = {
     const res = await apiClient.delete(`/catalog/admin/products/${listingId}`);
     return res.data?.data;
   },
+  setProductGovernance: async (listingId, payload) => {
+    const res = await apiClient.patch(`/catalog/admin/products/${listingId}/governance`, payload);
+    return res.data?.data?.listing;
+  },
+  getBrands: async (includeInactive = true) => {
+    const res = await apiClient.get('/catalog/brands', { params: { includeInactive } });
+    return res.data?.data?.brands || [];
+  },
+  createBrand: async (payload) => {
+    const res = await apiClient.post('/catalog/brands', payload);
+    return res.data?.data?.brand;
+  },
+  deleteBrand: async (id) => {
+    const res = await apiClient.delete(`/catalog/brands/${id}`);
+    return res.data;
+  },
   getCategories: async (onlyActive = false) => {
     const res = await apiClient.get('/admin/categories', { params: { onlyActive } });
     return res.data?.data?.categories || [];
@@ -233,9 +311,33 @@ export const api = {
     const res = await apiClient.get('/admin/users', { params });
     return res.data?.data;
   },
+  getUserDetail: async (userId) => {
+    const res = await apiClient.get(`/admin/users/${userId}/detail`);
+    return res.data?.data;
+  },
   updateUser: async (userId, payload) => {
     const res = await apiClient.patch(`/admin/users/${userId}`, payload);
     return res.data?.data?.user;
+  },
+  getAdminReviews: async (params = {}) => {
+    const res = await apiClient.get('/admin/reviews', { params });
+    return res.data?.data;
+  },
+  toggleReviewVisibility: async (id, isVisible) => {
+    const res = await apiClient.patch(`/admin/reviews/${id}/visibility`, { isVisible });
+    return res.data?.data?.review;
+  },
+  getSupportTickets: async (params = {}) => {
+    const res = await apiClient.get('/support', { params });
+    return res.data?.data;
+  },
+  replySupportTicket: async (id, text) => {
+    const res = await apiClient.post(`/support/${id}/reply`, { text });
+    return res.data?.data?.ticket;
+  },
+  updateSupportTicketStatus: async (id, status) => {
+    const res = await apiClient.patch(`/support/${id}/status`, { status });
+    return res.data?.data?.ticket;
   },
 
   // Vertical Kill Switches (Food / Grocery)

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Layers, Plus, Search, Tag, Trash2, Pencil } from 'lucide-react';
+import { Layers, Plus, Search, Tag, Trash2, Pencil, Star, CheckCircle2, XCircle, Award } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { api } from '@/services/api';
 import { formatRupees, paiseToRupees, rupeesToPaise } from '@/utils/formatters';
@@ -45,6 +45,7 @@ const EMPTY_PRODUCT = {
 
 const EMPTY_CATEGORY = {
   name: '',
+  parentId: '',
   image: '',
   description: '',
   sortOrder: 0,
@@ -57,6 +58,8 @@ export const Catalog = () => {
   const [tab, setTab] = useState('products');
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [brands, setBrands] = useState([]);
+  const [newBrandName, setNewBrandName] = useState('');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -72,12 +75,14 @@ export const Catalog = () => {
   async function loadCatalog() {
     setBusy(true);
     try {
-      const [categoryList, productList] = await Promise.all([
+      const [categoryList, productList, brandList] = await Promise.all([
         api.getCommerceCategories(true),
         api.getCommerceProducts(true),
+        api.getBrands(true).catch(() => []),
       ]);
       setCategories(categoryList);
       setProducts(productList);
+      setBrands(brandList);
     } catch (error) {
       showToast(`Could not load catalog: ${error.message}`, 'error');
     } finally {
@@ -95,6 +100,10 @@ export const Catalog = () => {
         const item = listing.itemId || {};
         const query = search.trim().toLowerCase();
         const isLive = listing.isAvailable && item.status === 'active';
+        const avail = Number(listing.stock?.available ?? 0);
+        const reorderLvl = Number(listing.stock?.reorderLevel ?? 5);
+        const isOut = listing.stock?.track && avail <= 0;
+        const isLow = listing.stock?.track && avail > 0 && avail <= reorderLvl;
         const matchSearch =
           !query ||
           item.name?.toLowerCase().includes(query) ||
@@ -106,7 +115,11 @@ export const Catalog = () => {
         const matchStatus =
           statusFilter === 'ALL' ||
           (statusFilter === 'LIVE' && isLive) ||
-          (statusFilter === 'HIDDEN' && !isLive);
+          (statusFilter === 'HIDDEN' && !isLive) ||
+          (statusFilter === 'OUT_OF_STOCK' && isOut) ||
+          (statusFilter === 'LOW_STOCK' && isLow) ||
+          (statusFilter === 'FEATURED' && listing.isFeatured) ||
+          (statusFilter === 'PENDING' && listing.approvalStatus === 'pending');
         return matchSearch && matchCategory && matchStatus;
       }),
     [products, search, categoryFilter, statusFilter]
@@ -131,7 +144,7 @@ export const Catalog = () => {
         stock: listing.stock?.available ?? 0,
         sku: item.attributes?.barcode || '',
         unit: item.attributes?.unit || 'piece',
-        gstPercent: item.gstPercent ?? 18,
+        gstPercent: item.tax?.gstPercent ?? item.gstPercent ?? 18,
         tags: (item.tags || []).join(', '),
         colors: (item.attributes?.colors || []).join(', '),
         isActive: listing.isAvailable !== false && item.status === 'active',
@@ -153,6 +166,7 @@ export const Catalog = () => {
       stock: Number(productForm.stock) || 0,
       sku: productForm.sku.trim(),
       unit: productForm.unit.trim() || 'piece',
+      gstPercent: Number(productForm.gstPercent ?? 18),
       tags: productForm.tags
         .split(',')
         .map((t) => t.trim())
@@ -181,13 +195,14 @@ export const Catalog = () => {
     setCategoryForm(
       category
         ? {
-            name: category.name || '',
-            image: category.image || category.iconUrl || '',
-            description: category.description || '',
-            sortOrder: category.sortOrder ?? category.order ?? 0,
-            vertical: category.vertical || 'commerce',
-            isActive: category.isActive !== false,
-          }
+          name: category.name || '',
+          parentId: category.parentId?._id || category.parentId || '',
+          image: category.image || category.iconUrl || '',
+          description: category.description || '',
+          sortOrder: category.sortOrder ?? category.order ?? 0,
+          vertical: category.vertical || 'commerce',
+          isActive: category.isActive !== false,
+        }
         : { ...EMPTY_CATEGORY, sortOrder: categories.length + 1 }
     );
     setCategoryModal(true);
@@ -198,6 +213,7 @@ export const Catalog = () => {
     setSaving(true);
     const payload = {
       name: categoryForm.name.trim(),
+      parentId: categoryForm.parentId || null,
       image: categoryForm.image.trim(),
       iconUrl: categoryForm.image.trim(),
       description: categoryForm.description.trim(),
@@ -255,13 +271,58 @@ export const Catalog = () => {
     }
   }
 
+  async function handleToggleFeatured(listing) {
+    try {
+      const next = !listing.isFeatured;
+      await api.setProductGovernance(listing._id, { isFeatured: next });
+      showToast(next ? 'Marked as featured' : 'Removed from featured');
+      setProducts((prev) => prev.map((p) => (p._id === listing._id ? { ...p, isFeatured: next } : p)));
+    } catch (error) {
+      showToast(`Could not update featured status: ${error.message}`, 'error');
+    }
+  }
+
+  async function handleApproval(listing, approvalStatus) {
+    try {
+      await api.setProductGovernance(listing._id, { approvalStatus });
+      showToast(`Product ${approvalStatus}`);
+      await loadCatalog();
+    } catch (error) {
+      showToast(`Could not update approval: ${error.message}`, 'error');
+    }
+  }
+
+  async function handleCreateBrand(e) {
+    e.preventDefault();
+    if (!newBrandName.trim()) return;
+    try {
+      await api.createBrand({ name: newBrandName.trim() });
+      setNewBrandName('');
+      showToast('Brand created');
+      await loadCatalog();
+    } catch (error) {
+      showToast(`Could not create brand: ${error.message}`, 'error');
+    }
+  }
+
+  async function handleDeleteBrand(brand) {
+    if (!window.confirm(`Delete brand ${brand.name}?`)) return;
+    try {
+      await api.deleteBrand(brand._id);
+      showToast('Brand deleted');
+      await loadCatalog();
+    } catch (error) {
+      showToast(`Could not delete brand: ${error.message}`, 'error');
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-3xl border border-[#e2ece8] bg-white p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-              {tab === 'products' ? 'All Products' : 'All Categories'}
+              {tab === 'products' ? 'All Products' : tab === 'categories' ? 'Categories & Subcategories' : 'Brands'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Manage commerce listings, pricing, stock, and storefront category visibility
@@ -307,6 +368,7 @@ export const Catalog = () => {
               <SelectContent>
                 <SelectItem value="products">Products ({products.length})</SelectItem>
                 <SelectItem value="categories">Categories ({categories.length})</SelectItem>
+                <SelectItem value="brands">Brands ({brands.length})</SelectItem>
               </SelectContent>
             </Select>
 
@@ -327,13 +389,17 @@ export const Catalog = () => {
                 </Select>
 
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="h-9 w-auto min-w-[125px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
+                  <SelectTrigger className="h-9 w-auto min-w-[140px] rounded-full border-[#e2ece8] bg-[#f7fbfa] px-3.5 text-xs font-semibold text-slate-700">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Status</SelectItem>
                     <SelectItem value="LIVE">Live</SelectItem>
                     <SelectItem value="HIDDEN">Hidden / Archived</SelectItem>
+                    <SelectItem value="OUT_OF_STOCK">Out of Stock</SelectItem>
+                    <SelectItem value="LOW_STOCK">Low Stock</SelectItem>
+                    <SelectItem value="FEATURED">Featured</SelectItem>
+                    <SelectItem value="PENDING">Pending Approval</SelectItem>
                   </SelectContent>
                 </Select>
               </>
@@ -414,8 +480,8 @@ export const Catalog = () => {
                               isLive
                                 ? 'bg-[#d1fae5] text-[#047857]'
                                 : item.status === 'archived'
-                                ? 'bg-[#ffe4e8] text-[#be123c]'
-                                : 'bg-[#e0f2fe] text-[#0369a1]'
+                                  ? 'bg-[#ffe4e8] text-[#be123c]'
+                                  : 'bg-[#e0f2fe] text-[#0369a1]'
                             )}
                           >
                             {isLive ? 'Active' : item.status === 'archived' ? 'Archived' : 'Hidden'}
@@ -423,6 +489,37 @@ export const Catalog = () => {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleFeatured(listing)}
+                              className={cn(
+                                'rounded-lg p-1.5 transition cursor-pointer',
+                                listing.isFeatured ? 'text-amber-500 bg-amber-50' : 'text-slate-400 hover:bg-amber-50 hover:text-amber-500'
+                              )}
+                              title={listing.isFeatured ? 'Unfeature' : 'Mark Featured'}
+                            >
+                              <Star className="size-4" />
+                            </button>
+                            {listing.approvalStatus === 'pending' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproval(listing, 'approved')}
+                                  className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                                  title="Approve product"
+                                >
+                                  <CheckCircle2 className="size-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproval(listing, 'rejected')}
+                                  className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                  title="Reject product"
+                                >
+                                  <XCircle className="size-4" />
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => openProduct(listing)}
@@ -454,6 +551,51 @@ export const Catalog = () => {
               </TableBody>
             </Table>
           </div>
+        ) : tab === 'brands' ? (
+          <div className="space-y-4">
+            <form onSubmit={handleCreateBrand} className="flex max-w-md gap-2">
+              <Input
+                value={newBrandName}
+                onChange={(e) => setNewBrandName(e.target.value)}
+                placeholder="New brand name (e.g. Nike, Apple, Sony)..."
+                className="h-9 text-xs"
+                required
+              />
+              <Button type="submit" size="sm">
+                <Plus className="size-3.5" /> Add Brand
+              </Button>
+            </form>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {brands.map((brand) => (
+                <div
+                  key={brand._id}
+                  className="flex items-center justify-between rounded-2xl border border-[#e2ece8] bg-white p-4"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="grid size-9 place-items-center rounded-xl bg-[#e7f6f1] text-[#044e4a]">
+                      <Award className="size-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">{brand.name}</p>
+                      <p className="text-[11px] font-mono text-slate-400">{brand.slug}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteBrand(brand)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {brands.length === 0 && (
+                <p className="col-span-full py-10 text-center text-xs text-slate-400">
+                  No brands created yet.
+                </p>
+              )}
+            </div>
+          </div>
         ) : busy ? (
           <p className="py-10 text-center text-xs text-slate-400">Loading categories…</p>
         ) : categories.length ? (
@@ -461,11 +603,10 @@ export const Catalog = () => {
             {categories.map((category) => (
               <div
                 key={category._id}
-                className={`flex items-center gap-3 rounded-2xl border p-4 transition ${
-                  category.isActive === false
-                    ? 'border-[#e2ece8] bg-slate-50/70 opacity-70'
-                    : 'border-[#e2ece8] bg-white hover:border-[#bfd8d0]'
-                }`}
+                className={`flex items-center gap-3 rounded-2xl border p-4 transition ${category.isActive === false
+                  ? 'border-[#e2ece8] bg-slate-50/70 opacity-70'
+                  : 'border-[#e2ece8] bg-white hover:border-[#bfd8d0]'
+                  }`}
               >
                 {category.image || category.iconUrl ? (
                   <img
@@ -487,6 +628,9 @@ export const Catalog = () => {
                     <p className="truncate text-sm font-bold text-slate-900">{category.name}</p>
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+                    {category.parentId
+                      ? `Subcategory of ${categories.find((p) => p._id === (category.parentId?._id || category.parentId))?.name || 'Parent'} · `
+                      : ''}
                     {category.slug} · {category.vertical || 'commerce'}
                   </p>
                 </div>
@@ -683,6 +827,23 @@ export const Catalog = () => {
                 onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
                 placeholder="Electronics, Accessories, Watches"
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Parent Category (optional, for Subcategories)</Label>
+              <select
+                value={categoryForm.parentId || ''}
+                onChange={(e) => setCategoryForm({ ...categoryForm, parentId: e.target.value })}
+                className="flex h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+              >
+                <option value="">None (Top-level category)</option>
+                {categories
+                  .filter((c) => c._id !== editingCategory?._id && !c.parentId)
+                  .map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
             </div>
             <div className="space-y-1.5">
               <Label>Image URL</Label>

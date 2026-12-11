@@ -100,6 +100,16 @@ async function updateHomeConfig(data, userId) {
     };
   }
 
+  // Handle remoteSettings (versioning, maintenance, featureFlags)
+  if (data?.remoteSettings && typeof data.remoteSettings === 'object') {
+    config.remoteSettings = {
+      ...(config.remoteSettings || {}),
+      ...data.remoteSettings,
+    };
+    config.markModified('remoteSettings');
+    await redis.del('settings:bootstrap').catch(() => {});
+  }
+
   if (userId) {
     config.updatedBy = userId;
   }

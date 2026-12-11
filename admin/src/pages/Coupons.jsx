@@ -81,19 +81,19 @@ export const Coupons = () => {
       const expiry = new Date();
       expiry.setDate(expiry.getDate() + Number(formData.expiresInDays));
 
+      const isPercent = formData.discountType === 'PERCENTAGE';
       await api.createCoupon({
         code: formData.code.trim().toUpperCase(),
-        discountType: formData.discountType.toLowerCase(),
-        discountPercentage:
-          formData.discountType === 'PERCENTAGE' ? Number(formData.discountValue) : undefined,
-        discountAmount:
-          formData.discountType === 'FLAT' ? rupeesToPaise(formData.discountValue) : undefined,
+        discountType: isPercent ? 'percent' : 'flat',
+        value: isPercent ? Number(formData.discountValue) : rupeesToPaise(formData.discountValue),
         minOrderAmount: rupeesToPaise(formData.minOrderAmount),
-        maxDiscount: rupeesToPaise(formData.maxDiscount),
+        maxDiscount: isPercent ? rupeesToPaise(formData.maxDiscount) : undefined,
         expiresAt: expiry.toISOString(),
         description:
           formData.description ||
-          `${formData.discountValue}% OFF on orders above ₹${formData.minOrderAmount}`,
+          (isPercent
+            ? `${formData.discountValue}% OFF on orders above ₹${formData.minOrderAmount}`
+            : `Flat ₹${formData.discountValue} OFF on orders above ₹${formData.minOrderAmount}`),
         isActive: true,
       });
 

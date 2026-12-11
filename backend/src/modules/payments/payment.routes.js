@@ -1,23 +1,32 @@
 'use strict';
 
 const { Router } = require('express');
+const express = require('express');
 const controller = require('./payment.controller');
-const webhookController = require('./webhook.controller');
 const { authenticate } = require('../../middlewares/auth.middleware');
 const { paymentLimiter } = require('../../middlewares/rateLimiter.middleware');
-const express = require('express');
 
 const router = Router();
 
 router.post(
   '/webhook',
-  express.raw({ type: 'application/json' }),
-  (req, _res, next) => {
-    req.rawBody = req.body.toString('utf8');
-    req.body = JSON.parse(req.rawBody);
-    next();
+  (req, res, next) => {
+    // Support standalone mounting without global app.js express.json({ verify })
+    if (req.rawBody !== undefined) return next();
+    express.raw({ type: 'application/json' })(req, res, (err) => {
+      if (err) return next(err);
+      if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8');
+        try {
+          req.body = JSON.parse(req.rawBody || '{}');
+        } catch {
+          return res.status(400).json({ success: false, message: 'Invalid JSON webhook payload' });
+        }
+      }
+      return next();
+    });
   },
-  webhookController.handleWebhook
+  controller.handleWebhook
 );
 
 router.use(authenticate);

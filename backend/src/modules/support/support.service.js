@@ -26,12 +26,14 @@ async function createTicket(userId, userRole, data) {
   return ticket;
 }
 
+const ADMIN_SUPPORT_ROLES = ['admin', 'super_admin', 'ops_admin', 'support_admin'];
+
 async function replyToTicket(ticketId, userId, userRole, { text, attachments = [] }) {
   const ticket = await SupportTicket.findById(ticketId);
   if (!ticket) throw new NotFoundError('Support ticket not found');
 
   const isOwner = ticket.user.toString() === userId;
-  const isAdmin = userRole === 'admin';
+  const isAdmin = ADMIN_SUPPORT_ROLES.includes(String(userRole || '').toLowerCase());
 
   if (!isOwner && !isAdmin) {
     throw new BusinessError('Access denied to this ticket', ERROR_CODES.FORBIDDEN);
@@ -60,7 +62,7 @@ async function getTicketById(ticketId, requestingUser) {
   if (!ticket) throw new NotFoundError('Support ticket not found');
 
   const isOwner = ticket.user._id.toString() === requestingUser.id;
-  const isAdmin = requestingUser.role === 'admin';
+  const isAdmin = ADMIN_SUPPORT_ROLES.includes(String(requestingUser.role || '').toLowerCase());
 
   if (!isOwner && !isAdmin) {
     throw new BusinessError('Access denied', ERROR_CODES.FORBIDDEN);
@@ -73,7 +75,7 @@ async function listTickets(requestingUser, query) {
   const { page, limit, skip } = getPagination(query);
   const filter = {};
 
-  if (requestingUser.role !== 'admin') {
+  if (!ADMIN_SUPPORT_ROLES.includes(String(requestingUser.role || '').toLowerCase())) {
     filter.user = requestingUser.id;
   }
 

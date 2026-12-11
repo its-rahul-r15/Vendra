@@ -22,6 +22,7 @@ const ledgerEntrySchema = new mongoose.Schema(
     creditPaise: { type: Number, default: 0 },
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
     vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
+    settlementId: { type: mongoose.Schema.Types.ObjectId, ref: 'Settlement', index: true },
     riderId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     description: { type: String },
   },

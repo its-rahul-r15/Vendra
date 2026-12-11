@@ -11,9 +11,12 @@ const { ROLES } = require('../../common/constants/roles');
 const router = Router();
 
 router.post('/validate', authenticate, async (req, res) => {
-  const { code, cartTotal, restaurantId } = req.body;
+  const { code, cartTotal, restaurantId, vendorId } = req.body;
   const { coupon, discountAmount } = await couponService.validateCoupon(
-    code, req.user.id, cartTotal, restaurantId
+    code,
+    req.user.id,
+    cartTotal,
+    vendorId || restaurantId || null
   );
   success(res, { coupon: { code: coupon.code, discountAmount }, discountAmount }, 'Coupon valid');
 });
@@ -24,8 +27,14 @@ router.get('/active', optionalAuthenticate, async (req, res) => {
     isActive: true,
     expiresAt: { $gt: now },
   };
-  if (req.query.restaurantId) {
-    query.$or = [{ restaurantId: req.query.restaurantId }, { restaurantId: null }, { restaurantId: { $exists: false } }];
+  const storeId = req.query.vendorId || req.query.restaurantId;
+  if (storeId) {
+    query.$or = [
+      { vendorId: storeId },
+      { restaurantId: storeId },
+      { vendorId: null, restaurantId: null },
+      { vendorId: { $exists: false }, restaurantId: { $exists: false } },
+    ];
   }
   const coupons = await Coupon.find(query).sort({ createdAt: -1 });
   success(res, { coupons, items: coupons });

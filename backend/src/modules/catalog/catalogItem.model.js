@@ -33,8 +33,22 @@ const catalogItemSchema = new mongoose.Schema(
       unitSize: { type: Number, default: 1 },
       colors: [{ type: String, trim: true }],
       barcode: { type: String },
+      sku: { type: String, trim: true },
       shelfLifeDays: { type: Number },
+      weightGrams: { type: Number, min: 0 },
+      dimensions: {
+        lengthCm: { type: Number, min: 0 },
+        widthCm: { type: Number, min: 0 },
+        heightCm: { type: Number, min: 0 },
+      },
     },
+
+    specifications: [
+      {
+        key: { type: String, trim: true },
+        value: { type: String, trim: true },
+      },
+    ],
 
     tax: {
       hsn: { type: String },

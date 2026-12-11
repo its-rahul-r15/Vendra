@@ -82,6 +82,9 @@ export const RemoteConfig = () => {
     packagingFeeEnabled: false,
     surgeFee: 20,
     surgeFeeEnabled: false,
+    defaultCommissionPercent: 15,
+    defaultCommissionFlat: 0,
+    minPayoutAmount: 100,
     customFees: [],
   });
   const [isSavingFees, setIsSavingFees] = useState(false);
@@ -118,6 +121,9 @@ export const RemoteConfig = () => {
           packagingFeeEnabled: Boolean(c.packagingFeeEnabled),
           surgeFee: paiseToRupees(c.surgeFee ?? 2000),
           surgeFeeEnabled: Boolean(c.surgeFeeEnabled),
+          defaultCommissionPercent: c.defaultCommissionPercent ?? 15,
+          defaultCommissionFlat: paiseToRupees(c.defaultCommissionFlatPaise ?? 0),
+          minPayoutAmount: paiseToRupees(c.minPayoutPaise ?? 10000),
           customFees: (c.customFees || []).map((cf) => ({
             ...cf,
             amount: paiseToRupees(cf.amount || 0),
@@ -189,6 +195,9 @@ export const RemoteConfig = () => {
         packagingFeeEnabled: fees.packagingFeeEnabled,
         surgeFee: rupeesToPaise(fees.surgeFee),
         surgeFeeEnabled: fees.surgeFeeEnabled,
+        defaultCommissionPercent: Number(fees.defaultCommissionPercent) || 0,
+        defaultCommissionFlatPaise: rupeesToPaise(fees.defaultCommissionFlat || 0),
+        minPayoutPaise: rupeesToPaise(fees.minPayoutAmount || 0),
         customFees: (fees.customFees || []).map((cf) => ({
           name: cf.name,
           amount: rupeesToPaise(cf.amount),
@@ -586,6 +595,43 @@ export const RemoteConfig = () => {
                   <p className="text-[11px] text-slate-500">{item.hint}</p>
                 </div>
               ))}
+            </div>
+
+            <div className="border-t border-[#e2ece8] pt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-2">
+                <Label>Default Platform Commission (%)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={fees.defaultCommissionPercent}
+                  onChange={(e) => setFees({ ...fees, defaultCommissionPercent: Number(e.target.value) })}
+                  className="h-9 font-mono"
+                />
+                <p className="text-[11px] text-slate-500">Fallback % when seller has no custom rate</p>
+              </div>
+              <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-2">
+                <Label>Default Fixed Commission (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={fees.defaultCommissionFlat}
+                  onChange={(e) => setFees({ ...fees, defaultCommissionFlat: Number(e.target.value) })}
+                  className="h-9 font-mono"
+                />
+                <p className="text-[11px] text-slate-500">Flat per-order commission fee</p>
+              </div>
+              <div className="rounded-2xl border border-[#e2ece8] bg-[#fafdfc] p-4 space-y-2">
+                <Label>Minimum Seller Payout (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={fees.minPayoutAmount}
+                  onChange={(e) => setFees({ ...fees, minPayoutAmount: Number(e.target.value) })}
+                  className="h-9 font-mono"
+                />
+                <p className="text-[11px] text-slate-500">Minimum available balance to request payout</p>
+              </div>
             </div>
 
             <div className="border-t border-[#e2ece8] pt-4 space-y-3">

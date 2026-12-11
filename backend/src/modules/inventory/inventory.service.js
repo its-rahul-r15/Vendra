@@ -18,7 +18,7 @@ class InventoryService {
 
     try {
       for (const item of items) {
-        const { listingId, quantity } = item;
+        const { listingId, quantity, variantName = null } = item;
         const listing = await VendorListing.findById(listingId);
 
         if (!listing) {
@@ -31,31 +31,60 @@ class InventoryService {
 
         // Only enforce stock check if tracking is enabled
         if (listing.stock?.track) {
-          const updated = await VendorListing.findOneAndUpdate(
-            {
-              _id: listingId,
-              'stock.track': true,
-              'stock.available': { $gte: quantity },
-            },
-            {
-              $inc: {
-                'stock.available': -quantity,
-                'stock.reserved': quantity,
-              },
-            },
-            { new: true }
-          );
+          const matchedVariant = variantName && Array.isArray(listing.variants)
+            ? listing.variants.find((v) => String(v.name).toLowerCase() === String(variantName).toLowerCase())
+            : null;
 
-          if (!updated) {
-            throw new BusinessError(
-              `Insufficient stock for item: ${listingId}`,
-              ERROR_CODES.OUT_OF_STOCK,
-              400,
-              { listingId, requestedQuantity: quantity }
+          let updated = null;
+          if (matchedVariant) {
+            updated = await VendorListing.findOneAndUpdate(
+              {
+                _id: listingId,
+                'stock.track': true,
+                'stock.available': { $gte: quantity },
+                variants: { $elemMatch: { _id: matchedVariant._id, stock: { $gte: quantity } } },
+              },
+              {
+                $inc: {
+                  'stock.available': -quantity,
+                  'stock.reserved': quantity,
+                  'variants.$.stock': -quantity,
+                },
+              },
+              { new: true }
+            );
+          } else {
+            updated = await VendorListing.findOneAndUpdate(
+              {
+                _id: listingId,
+                'stock.track': true,
+                'stock.available': { $gte: quantity },
+              },
+              {
+                $inc: {
+                  'stock.available': -quantity,
+                  'stock.reserved': quantity,
+                },
+              },
+              { new: true }
             );
           }
 
-          reservedItems.push({ listingId, quantity, vendorId: listing.vendorId });
+          if (!updated) {
+            throw new BusinessError(
+              `Insufficient stock for item: ${listingId}${matchedVariant ? ` (${matchedVariant.name})` : ''}`,
+              ERROR_CODES.OUT_OF_STOCK,
+              400,
+              { listingId, variantName: matchedVariant?.name, requestedQuantity: quantity }
+            );
+          }
+
+          reservedItems.push({
+            listingId,
+            quantity,
+            vendorId: listing.vendorId,
+            variantName: matchedVariant?.name || null,
+          });
 
           // Record movement
           await InventoryMovement.create({
@@ -80,12 +109,25 @@ class InventoryService {
       // Rollback any items already reserved in this loop
       logger.warn('[Inventory] Stock reservation failed, rolling back', { err: err.message });
       for (const res of reservedItems) {
-        await VendorListing.findByIdAndUpdate(res.listingId, {
-          $inc: {
-            'stock.available': res.quantity,
-            'stock.reserved': -res.quantity,
-          },
-        });
+        if (res.variantName) {
+          await VendorListing.findOneAndUpdate(
+            { _id: res.listingId, 'variants.name': res.variantName },
+            {
+              $inc: {
+                'stock.available': res.quantity,
+                'stock.reserved': -res.quantity,
+                'variants.$.stock': res.quantity,
+              },
+            }
+          );
+        } else {
+          await VendorListing.findByIdAndUpdate(res.listingId, {
+            $inc: {
+              'stock.available': res.quantity,
+              'stock.reserved': -res.quantity,
+            },
+          });
+        }
       }
       throw err;
     }
@@ -100,13 +142,14 @@ class InventoryService {
       const listing = await VendorListing.findById(listingId);
       if (!listing || !listing.stock?.track) continue;
 
-      const updated = await VendorListing.findByIdAndUpdate(
-        listingId,
-        {
-          $inc: { 'stock.reserved': -quantity },
-        },
-        { new: true }
-      );
+      const decReserved = Math.min(listing.stock.reserved || 0, quantity);
+      const updated = decReserved > 0
+        ? await VendorListing.findByIdAndUpdate(
+            listingId,
+            { $inc: { 'stock.reserved': -decReserved } },
+            { new: true }
+          )
+        : listing;
 
       await InventoryMovement.create({
         listingId,
@@ -147,16 +190,34 @@ class InventoryService {
    */
   async releaseReservation(items, orderId = null, actor = null, reason = 'ORDER_RELEASED') {
     for (const item of items) {
-      const { listingId, quantity } = item;
+      const { listingId, quantity, variantName = null } = item;
       const listing = await VendorListing.findById(listingId);
       if (!listing || !listing.stock?.track) continue;
 
-      await VendorListing.findByIdAndUpdate(listingId, {
-        $inc: {
-          'stock.available': quantity,
-          'stock.reserved': -quantity,
-        },
-      });
+      const decReserved = Math.min(listing.stock.reserved || 0, quantity);
+      const matchedVariant = variantName && Array.isArray(listing.variants)
+        ? listing.variants.find((v) => String(v.name).toLowerCase() === String(variantName).toLowerCase())
+        : null;
+
+      if (matchedVariant) {
+        await VendorListing.findOneAndUpdate(
+          { _id: listingId, 'variants._id': matchedVariant._id },
+          {
+            $inc: {
+              'stock.available': quantity,
+              'variants.$.stock': quantity,
+              ...(decReserved > 0 ? { 'stock.reserved': -decReserved } : {}),
+            },
+          }
+        );
+      } else {
+        await VendorListing.findByIdAndUpdate(listingId, {
+          $inc: {
+            'stock.available': quantity,
+            ...(decReserved > 0 ? { 'stock.reserved': -decReserved } : {}),
+          },
+        });
+      }
 
       await InventoryMovement.create({
         listingId,

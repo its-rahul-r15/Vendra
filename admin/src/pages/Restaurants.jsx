@@ -108,6 +108,7 @@ export const Restaurants = () => {
   const [editingSeller, setEditingSeller] = useState(null);
   const [editActive, setEditActive] = useState(true);
   const [editVerified, setEditVerified] = useState(false);
+  const [editCommission, setEditCommission] = useState(15);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Seller Applications State
@@ -296,6 +297,7 @@ export const Restaurants = () => {
     setEditingSeller(rest);
     setEditActive(Boolean(rest.isOpen));
     setEditVerified(Boolean(rest.isVerified));
+    setEditCommission(rest.commissionRate ?? 15);
   };
 
   const handleSaveSellerEdit = async (e) => {
@@ -303,15 +305,20 @@ export const Restaurants = () => {
     if (!editingSeller) return;
     setSavingEdit(true);
     try {
-      await api.updateRestaurantStatus(editingSeller.id, {
-        isAcceptingOrders: editActive,
-        isActive: editActive,
-        isVerified: editVerified,
-      });
+      await Promise.all([
+        api.updateRestaurantStatus(editingSeller.id, {
+          isAcceptingOrders: editActive,
+          isActive: editActive,
+          isVerified: editVerified,
+        }),
+        api.updateSellerCommission(editingSeller.id, {
+          percent: Number(editCommission),
+        }),
+      ]);
       showToast(`${editingSeller.name} updated`);
       setSelectedRestForMenu((prev) =>
         prev && prev.id === editingSeller.id
-          ? { ...prev, isOpen: editActive, isVerified: editVerified }
+          ? { ...prev, isOpen: editActive, isVerified: editVerified, commissionRate: Number(editCommission) }
           : prev
       );
       setEditingSeller(null);
@@ -320,6 +327,26 @@ export const Restaurants = () => {
       showToast(`Failed to update seller: ${err.message}`, 'error');
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleToggleSuspendSeller = async (rest) => {
+    const isSuspended = rest.approvalStatus === 'suspended';
+    if (!isSuspended && !window.confirm(`Suspend seller "${rest.name}"? Their store will stop accepting orders.`)) {
+      return;
+    }
+    try {
+      if (isSuspended) {
+        await api.reactivateSeller(rest.id);
+        showToast(`${rest.name} reactivated!`);
+      } else {
+        await api.suspendSeller(rest.id, 'Suspended by platform admin');
+        showToast(`${rest.name} suspended`, 'warning');
+      }
+      setEditingSeller(null);
+      refetchAll();
+    } catch (err) {
+      showToast(`Action failed: ${err.response?.data?.message || err.message}`, 'error');
     }
   };
 
@@ -368,12 +395,32 @@ export const Restaurants = () => {
       return;
     }
     try {
-      await api.createRestaurant({
-        name: newRest.name,
-        type: 'seller',
-        phone: newRest.phone || '+91 98000 00000',
-        commissionRate: Number(newRest.commissionRate),
-        address: { line1: newRest.locality || 'City Centre', city: 'Delhi' },
+      const slugBase = newRest.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+      await api.createVendor({
+        name: newRest.name.trim(),
+        slug: `${slugBase || 'seller'}-${Date.now().toString().slice(-4)}`,
+        type: 'retail_store',
+        vertical: 'commerce',
+        contact: {
+          phone: newRest.phone || '+91 98000 00000',
+        },
+        location: { type: 'Point', coordinates: [77.209, 28.6139] },
+        address: {
+          line1: newRest.locality || 'City Centre',
+          city: 'New Delhi',
+          state: 'Delhi',
+          pincode: '110001',
+        },
+        commission: {
+          percent: Number(newRest.commissionRate) || 10,
+          flatPaise: 0,
+        },
+        approval: { status: 'approved' },
+        isActive: true,
+        isOpen: true,
       });
       setIsModalOpen(false);
       setNewRest({
@@ -459,16 +506,36 @@ export const Restaurants = () => {
     e.preventDefault();
     if (!selectedRestForMenu || !newDish.name.trim() || !newDish.price) return;
     try {
-      await api.addRestaurantMenuItem(selectedRestForMenu.id, {
-        name: newDish.name.trim(),
-        category: newDish.categoryName,
-        price: rupeesToPaise(newDish.price),
-        description: newDish.description.trim(),
-        isVeg: Boolean(newDish.isVeg),
-        isAvailable: true,
-        images: newDish.image ? [newDish.image] : [],
-      });
-      showToast(`"${newDish.name}" added to menu!`);
+      const categoriesList = await api.getCommerceCategories(false, 'commerce');
+      const matchedCat = categoriesList.find(
+        (c) => String(c.name || '').toLowerCase() === String(newDish.categoryName || '').toLowerCase()
+      ) || categoriesList[0];
+
+      if (matchedCat?._id) {
+        await api.createVendorProduct({
+          vendorId: selectedRestForMenu.id,
+          vertical: 'commerce',
+          name: newDish.name.trim(),
+          categoryId: matchedCat._id,
+          description: newDish.description.trim(),
+          pricePaise: rupeesToPaise(newDish.price),
+          mrpPaise: rupeesToPaise(newDish.price),
+          media: newDish.image ? [{ url: newDish.image, type: 'image', isPrimary: true }] : [],
+          stock: { track: true, available: 25, reserved: 0 },
+          isAvailable: true,
+        });
+      } else {
+        await api.addRestaurantMenuItem(selectedRestForMenu.id, {
+          name: newDish.name.trim(),
+          category: newDish.categoryName,
+          price: rupeesToPaise(newDish.price),
+          description: newDish.description.trim(),
+          isVeg: Boolean(newDish.isVeg),
+          isAvailable: true,
+          images: newDish.image ? [newDish.image] : [],
+        });
+      }
+      showToast(`"${newDish.name}" added to store catalog!`);
       setIsAddDishOpen(false);
       setNewDish({
         name: '',
@@ -1399,13 +1466,50 @@ export const Restaurants = () => {
               <Switch checked={editVerified} onCheckedChange={setEditVerified} />
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditingSeller(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={savingEdit}>
-                {savingEdit ? 'Saving…' : 'Save Changes'}
-              </Button>
+            <div className="space-y-1.5">
+              <Label>Seller Commission (%)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step="0.5"
+                value={editCommission}
+                onChange={(e) => setEditCommission(e.target.value)}
+              />
+            </div>
+
+            {editingSeller?.kyc && (
+              <div className="rounded-xl border border-[#e2ece8] bg-slate-50 p-3 text-[11px] space-y-1">
+                <p className="font-bold text-slate-700">KYC &amp; Bank Snapshot</p>
+                <p>GST: {editingSeller.kyc.gstNumber || '—'} · PAN: {editingSeller.kyc.panNumber || '—'}</p>
+                <p>
+                  Bank:{' '}
+                  {editingSeller.kyc.bankAccountLast4
+                    ? `****${editingSeller.kyc.bankAccountLast4} (${editingSeller.kyc.bankIfsc})`
+                    : editingSeller.kyc.upiId || 'Not configured'}
+                </p>
+              </div>
+            )}
+
+            <DialogFooter className="flex flex-wrap justify-between gap-2">
+              {editingSeller && (
+                <Button
+                  type="button"
+                  variant={editingSeller.approvalStatus === 'suspended' ? 'outline' : 'destructive'}
+                  onClick={() => handleToggleSuspendSeller(editingSeller)}
+                  className="mr-auto"
+                >
+                  {editingSeller.approvalStatus === 'suspended' ? 'Reactivate Seller' : 'Suspend Seller'}
+                </Button>
+              )}
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditingSeller(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? 'Saving…' : 'Save Changes'}
+                </Button>
+              </div>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -67,6 +67,8 @@ const userSchema = new mongoose.Schema(
 
     addresses: [addressSchema],
 
+    wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'VendorListing' }],
+
     restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant' },
   },
   {

@@ -52,6 +52,14 @@ const vendorListingSchema = new mongoose.Schema(
 
     isAvailable: { type: Boolean, default: true, index: true },
     status: { type: String, enum: ['active', 'draft', 'archived'], default: 'active', index: true },
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    rejectionReason: { type: String, trim: true },
+    isFeatured: { type: Boolean, default: false, index: true },
     isMadeToOrder: { type: Boolean, default: false },
     leadTimeDays: { type: Number, default: 0 },
     availableFrom: { type: String }, // e.g. "07:00"

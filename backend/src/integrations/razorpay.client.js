@@ -31,18 +31,28 @@ async function createOrder({ amount, currency = 'INR', receipt, notes = {} }) {
   }
 }
 
+function safeHexCompare(expectedHex, receivedHex) {
+  if (!receivedHex || typeof receivedHex !== 'string' || !/^[0-9a-fA-F]+$/.test(receivedHex)) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const receivedBuf = Buffer.from(receivedHex, 'hex');
+  if (expectedBuf.length === 0 || expectedBuf.length !== receivedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+}
+
 function verifyPaymentSignature({ razorpayOrderId, razorpayPaymentId, signature }) {
+  if (!env.razorpay.keySecret || !razorpayOrderId || !razorpayPaymentId || !signature) {
+    throw new PaymentError('Payment signature verification failed', ERROR_CODES.INVALID_SIGNATURE);
+  }
   const expectedSignature = crypto
     .createHmac('sha256', env.razorpay.keySecret)
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest('hex');
 
-  const isValid = crypto.timingSafeEqual(
-    Buffer.from(expectedSignature, 'hex'),
-    Buffer.from(signature, 'hex')
-  );
-
-  if (!isValid) {
+  if (!safeHexCompare(expectedSignature, signature)) {
     throw new PaymentError('Payment signature verification failed', ERROR_CODES.INVALID_SIGNATURE);
   }
 
@@ -50,17 +60,15 @@ function verifyPaymentSignature({ razorpayOrderId, razorpayPaymentId, signature 
 }
 
 function verifyWebhookSignature(rawBody, receivedSig) {
+  if (!env.razorpay.webhookSecret || !rawBody || !receivedSig) {
+    throw new PaymentError('Webhook signature verification failed', ERROR_CODES.INVALID_SIGNATURE);
+  }
   const expectedSig = crypto
     .createHmac('sha256', env.razorpay.webhookSecret)
     .update(rawBody)
     .digest('hex');
 
-  const isValid = crypto.timingSafeEqual(
-    Buffer.from(expectedSig, 'hex'),
-    Buffer.from(receivedSig, 'hex')
-  );
-
-  if (!isValid) {
+  if (!safeHexCompare(expectedSig, receivedSig)) {
     throw new PaymentError('Webhook signature verification failed', ERROR_CODES.INVALID_SIGNATURE);
   }
 

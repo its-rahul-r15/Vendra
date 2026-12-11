@@ -13,6 +13,11 @@ async function addItem(req, res) {
   success(res, { cart }, 'Item added to cart');
 }
 
+async function syncCart(req, res) {
+  const cart = await cartService.syncCart(req.user.id, req.body?.items || []);
+  success(res, { cart }, 'Cart synced');
+}
+
 async function updateItem(req, res) {
   const cart = await cartService.updateItemQuantity(req.user.id, req.params.menuItemId, req.body.quantity);
   success(res, { cart }, 'Cart updated');
@@ -28,4 +33,4 @@ async function clearCart(req, res) {
   success(res, null, 'Cart cleared');
 }
 
-module.exports = { getCart, addItem, updateItem, removeItem, clearCart };
+module.exports = { getCart, addItem, syncCart, updateItem, removeItem, clearCart };

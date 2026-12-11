@@ -22,10 +22,12 @@ import {
 } from 'lucide-react'
 import { usersApi, ordersApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
+import { useCartStore } from '@/stores/cart.store'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
 import { useUiStore } from '@/stores/ui.store'
 import { Spinner } from '@/components/ui/Spinner'
 import { formatINRFromPaise } from '@/utils/money'
+import { resolveImage } from '@/utils/media'
 import { AddressForm } from '@/components/address/AddressForm'
 
 export function AccountPage() {
@@ -49,6 +51,9 @@ export function AccountPage() {
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(false)
+  const [wishlist, setWishlist] = useState([])
+  const [loadingWishlist, setLoadingWishlist] = useState(false)
+  const addItemToCart = useCartStore((s) => s.addItem)
 
   useEffect(() => {
     if (user) checkVendorStatus().catch(() => {})
@@ -63,6 +68,10 @@ export function AccountPage() {
       .then(setAddresses)
       .catch(() => setAddresses([]))
       .finally(() => setLoadingAddresses(false))
+    usersApi
+      .wishlist()
+      .then(setWishlist)
+      .catch(() => setWishlist([]))
   }, [user])
 
   useEffect(() => {
@@ -73,6 +82,13 @@ export function AccountPage() {
         .then((res) => setOrders(res.orders || []))
         .catch(() => setOrders([]))
         .finally(() => setLoadingOrders(false))
+    } else if (activeTab === 'wishlist') {
+      setLoadingWishlist(true)
+      usersApi
+        .wishlist()
+        .then(setWishlist)
+        .catch(() => setWishlist([]))
+        .finally(() => setLoadingWishlist(false))
     }
   }, [activeTab])
 
@@ -256,6 +272,27 @@ export function AccountPage() {
                 <span>Order History</span>
               </div>
               <ArrowRight className="size-3.5 opacity-50" />
+            </button>
+
+            <button
+              onClick={() => setActiveTab('wishlist')}
+              className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold transition cursor-pointer text-left ${
+                activeTab === 'wishlist'
+                  ? 'bg-[#120b0d] text-white'
+                  : 'text-[#6e686a] hover:bg-[#f7f6f3] hover:text-[#120b0d]'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <Heart className="size-4 shrink-0" />
+                <span>Saved Wishlist</span>
+              </div>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                  activeTab === 'wishlist' ? 'bg-white/20 text-white' : 'bg-black/5 text-[#736c6e]'
+                }`}
+              >
+                {wishlist.length}
+              </span>
             </button>
           </nav>
 
@@ -534,6 +571,109 @@ export function AccountPage() {
                     >
                       Explore Catalog
                     </Link>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: Wishlist */}
+            {activeTab === 'wishlist' && (
+              <div className="space-y-6">
+                <div className="border-b border-black/[0.06] pb-4">
+                  <h2 className="text-lg font-black text-[#120b0d] tracking-tight">
+                    Saved Wishlist
+                  </h2>
+                  <p className="text-xs text-[#736c6e] mt-0.5">
+                    Products you saved to buy later.
+                  </p>
+                </div>
+
+                {loadingWishlist ? (
+                  <div className="flex justify-center py-12">
+                    <Spinner />
+                  </div>
+                ) : wishlist.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-black/15 p-8 text-center space-y-2">
+                    <Heart className="size-8 mx-auto text-[#8c8587]" />
+                    <p className="text-xs font-bold text-[#120b0d]">Your wishlist is empty</p>
+                    <Link
+                      to="/categories"
+                      className="mt-1 inline-flex items-center gap-1 rounded-lg bg-[#120b0d] text-white px-4 py-1.5 text-xs font-bold"
+                    >
+                      Explore Products
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {wishlist.map((listing) => {
+                      const item = listing.itemId || {}
+                      const vendor = listing.vendorId || {}
+                      const img = item.media?.find((m) => m.isPrimary)?.url || item.media?.[0]?.url
+                      return (
+                        <div
+                          key={listing._id}
+                          className="rounded-xl border border-slate-200 p-3.5 flex gap-3 items-start bg-white"
+                        >
+                          <Link to={`/products/${listing._id}`} className="size-16 shrink-0 rounded-lg bg-slate-50 overflow-hidden">
+                            <img
+                              src={resolveImage(img, item.name)}
+                              alt={item.name}
+                              className="size-full object-contain"
+                            />
+                          </Link>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <Link
+                              to={`/products/${listing._id}`}
+                              className="text-xs font-bold text-[#120b0d] hover:underline line-clamp-2"
+                            >
+                              {item.name || 'Product'}
+                            </Link>
+                            {vendor.name ? (
+                              <p className="text-[11px] text-[#736c6e] truncate">{vendor.name}</p>
+                            ) : null}
+                            <p className="text-xs font-black text-[#120b0d]">
+                              {formatINRFromPaise(listing.pricePaise || 0)}
+                            </p>
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  addItemToCart({
+                                    listingId: listing._id,
+                                    id: listing._id,
+                                    name: item.name,
+                                    pricePaise: listing.pricePaise,
+                                    mrpPaise: listing.mrpPaise,
+                                    image: img,
+                                    vendorId: vendor._id || listing.vendorId,
+                                    vendorName: vendor.name || 'Seller Store',
+                                  })
+                                  toast('Added to bag', 'success')
+                                }}
+                                className="rounded-lg bg-[#120b0d] text-white px-3 py-1 text-[11px] font-bold cursor-pointer"
+                              >
+                                Add to Bag
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const updated = await usersApi.removeFromWishlist(listing._id)
+                                    setWishlist(updated)
+                                    toast('Removed from wishlist', 'info')
+                                  } catch (err) {
+                                    toast(err.message || 'Could not remove', 'error')
+                                  }
+                                }}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
               </div>

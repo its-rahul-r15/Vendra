@@ -1,22 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Banknote, IndianRupee, Landmark, RefreshCw, TrendingUp } from 'lucide-react';
+import { Banknote, IndianRupee, Landmark, RefreshCw, Send, TrendingUp, X } from 'lucide-react';
 import { vendorsApi } from '@/api';
 import { formatINRFromPaise } from '@/utils/money';
+import { useUiStore } from '@/stores/ui.store';
 import { Spinner } from '@/components/ui/Spinner';
 
 const SETTLEMENT_BADGE = {
   settled: 'bg-[#d1fae5] text-[#047857]',
   paid: 'bg-[#d1fae5] text-[#047857]',
   completed: 'bg-[#d1fae5] text-[#047857]',
+  approved: 'bg-[#dbeafe] text-[#1d4ed8]',
   processing: 'bg-[#dbeafe] text-[#1d4ed8]',
+  requested: 'bg-[#fef3c7] text-[#b45309]',
   pending: 'bg-[#fef3c7] text-[#b45309]',
+  rejected: 'bg-[#ffe4e8] text-[#be123c]',
   failed: 'bg-[#ffe4e8] text-[#be123c]',
 };
 
 export function SellerEarningsTab({ vendor }) {
+  const toast = useUiStore((s) => s.toast);
   const [earnings, setEarnings] = useState(null);
   const [payouts, setPayouts] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [payoutModal, setPayoutModal] = useState(false);
+  const [payoutAmountRupees, setPayoutAmountRupees] = useState('');
+  const [payoutMethod, setPayoutMethod] = useState('BANK_TRANSFER');
+  const [payoutNotes, setPayoutNotes] = useState('');
+  const [requesting, setRequesting] = useState(false);
 
   const load = async () => {
     if (!vendor?._id) return;
@@ -49,25 +59,52 @@ export function SellerEarningsTab({ vendor }) {
   const entries = earnings?.entries || [];
   const settlements = payouts?.settlements || [];
 
+  function openRequestModal() {
+    setPayoutAmountRupees(s.availableBalancePaise ? String(Math.floor(s.availableBalancePaise / 100)) : '');
+    setPayoutMethod(vendor?.kyc?.bankAccountLast4 ? 'BANK_TRANSFER' : 'UPI');
+    setPayoutNotes('');
+    setPayoutModal(true);
+  }
+
+  async function handleRequestPayout(e) {
+    e.preventDefault();
+    const amountPaise = Math.round(Number(payoutAmountRupees || 0) * 100);
+    if (amountPaise <= 0) {
+      toast('Enter a valid payout amount', 'error');
+      return;
+    }
+    setRequesting(true);
+    try {
+      await vendorsApi.requestPayout({ amountPaise, payoutMethod, notes: payoutNotes.trim() }, vendor._id);
+      toast('Payout request submitted for admin approval!', 'success');
+      setPayoutModal(false);
+      await load();
+    } catch (err) {
+      toast(err.message || 'Could not request payout', 'error');
+    } finally {
+      setRequesting(false);
+    }
+  }
+
   const kpis = [
     {
       label: 'Available Payout',
       value: formatINRFromPaise(s.availableBalancePaise || 0),
-      pill: 'Ready to settle',
+      pill: `Pending: ${formatINRFromPaise(s.inProcessingPaise || 0)}`,
       bg: 'bg-[#c9f0e8]',
       icon: Banknote,
     },
     {
-      label: 'Settled to Bank',
-      value: formatINRFromPaise(s.settledPaise || 0),
-      pill: 'Total transferred',
+      label: 'Net Earnings & Settled',
+      value: formatINRFromPaise(s.netEarningsPaise || 0),
+      pill: `Settled: ${formatINRFromPaise(s.settledPaise || 0)}`,
       bg: 'bg-[#cad8fd]',
       icon: Landmark,
     },
     {
       label: 'Gross Sales',
       value: formatINRFromPaise(s.grossSalesPaise || 0),
-      pill: 'Lifetime orders',
+      pill: 'Delivered orders',
       bg: 'bg-[#fef1a2]',
       icon: TrendingUp,
     },
@@ -92,15 +129,26 @@ export function SellerEarningsTab({ vendor }) {
               Commission breakdown, order ledger credits, and bank payouts
             </p>
           </div>
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#d5e3de] bg-[#f7fbfa] px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-[#eefaf6] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openRequestModal}
+              disabled={(s.availableBalancePaise || 0) <= 0}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#044e4a] px-4 py-2 text-xs font-bold text-white hover:bg-[#033b38] disabled:opacity-45 cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Request Payout
+            </button>
+            <button
+              type="button"
+              onClick={load}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#d5e3de] bg-[#f7fbfa] px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-[#eefaf6] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -260,6 +308,95 @@ export function SellerEarningsTab({ vendor }) {
           </table>
         </div>
       </div>
+
+      {/* Request Payout Modal */}
+      {payoutModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleRequestPayout}
+            className="w-full max-w-md rounded-3xl border border-[#e2ece8] bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Request Bank Payout</h3>
+                <p className="text-xs text-slate-500">
+                  Available balance: {formatINRFromPaise(s.availableBalancePaise || 0)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayoutModal(false)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Payout Amount (₹)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max={Math.floor((s.availableBalancePaise || 0) / 100)}
+                value={payoutAmountRupees}
+                onChange={(e) => setPayoutAmountRupees(e.target.value)}
+                required
+                className="w-full rounded-xl border border-[#d5e3de] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-[#044e4a]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Payout Method
+              </label>
+              <select
+                value={payoutMethod}
+                onChange={(e) => setPayoutMethod(e.target.value)}
+                className="w-full rounded-xl border border-[#d5e3de] px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-[#044e4a]"
+              >
+                <option value="BANK_TRANSFER">
+                  Bank Transfer {vendor?.kyc?.bankAccountLast4 ? `(****${vendor.kyc.bankAccountLast4})` : ''}
+                </option>
+                <option value="UPI">
+                  UPI {vendor?.kyc?.upiId ? `(${vendor.kyc.upiId})` : ''}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Notes (optional)
+              </label>
+              <input
+                type="text"
+                value={payoutNotes}
+                onChange={(e) => setPayoutNotes(e.target.value)}
+                placeholder="Weekly settlement request"
+                className="w-full rounded-xl border border-[#d5e3de] px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#044e4a]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPayoutModal(false)}
+                className="rounded-xl border border-[#d5e3de] px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={requesting}
+                className="rounded-xl bg-[#044e4a] px-4 py-2 text-xs font-bold text-white hover:bg-[#033b38] disabled:opacity-50 cursor-pointer"
+              >
+                {requesting ? 'Submitting…' : 'Submit Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

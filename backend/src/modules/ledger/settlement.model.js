@@ -13,11 +13,13 @@ const settlementSchema = new mongoose.Schema(
     netPayablePaise: { type: Number, required: true },
     status: {
       type: String,
-      enum: ['DRAFT', 'APPROVED', 'PAID'],
+      enum: ['REQUESTED', 'DRAFT', 'APPROVED', 'PAID', 'REJECTED'],
       default: 'DRAFT',
     },
+    requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedAt: { type: Date },
+    rejectionReason: { type: String },
     payoutTransactionId: { type: String },
     payoutMethod: { type: String, enum: ['BANK_TRANSFER', 'UPI', 'RAZORPAY_ROUTE'], default: 'BANK_TRANSFER' },
     bankSnapshot: {

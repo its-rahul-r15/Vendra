@@ -80,9 +80,9 @@ export const Dashboard = () => {
   } = useApp();
 
   const metrics = useMemo(() => {
-    const pendingCount = orders.filter((o) => o.status === 'PENDING').length;
+    const pendingCount = orders.filter((o) => ['PENDING', 'PLACED'].includes(o.status)).length;
     const activeCount = orders.filter(
-      (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED'
+      (o) => !['DELIVERED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'REFUNDED'].includes(o.status)
     ).length;
     const deliveredCount = orders.filter((o) => o.status === 'DELIVERED').length;
     const refundCount = orders.filter(
@@ -92,7 +92,7 @@ export const Dashboard = () => {
       (o) => String(o.paymentMethod || '').toUpperCase() === 'COD'
     ).length;
     const onlineOrders = orders.length - codOrders;
-    const customersCount = users.filter((u) => u.role === 'CUSTOMER').length || users.length;
+    const customersCount = stats.totalCustomers || users.filter((u) => u.role === 'CUSTOMER').length || users.length;
     const openSellersCount = sellers.filter((s) => s.isOpen).length;
 
     return {
@@ -105,7 +105,7 @@ export const Dashboard = () => {
       customersCount,
       openSellersCount,
     };
-  }, [orders, users, sellers]);
+  }, [orders, users, sellers, stats.totalCustomers]);
 
   const kpiCards = [
     {
@@ -175,9 +175,18 @@ export const Dashboard = () => {
   ];
 
   const statusBreakdown = useMemo(() => {
+    const statusMatchMap = {
+      PENDING: ['PENDING', 'PLACED', 'PAYMENT_PENDING'],
+      CONFIRMED: ['CONFIRMED', 'ACCEPTED'],
+      PREPARING: ['PREPARING', 'PACKED'],
+      READY: ['READY', 'READY_FOR_PICKUP'],
+      OUT_FOR_DELIVERY: ['OUT_FOR_DELIVERY', 'SHIPPED', 'PICKED_UP'],
+      DELIVERED: ['DELIVERED'],
+      CANCELLED: ['CANCELLED', 'REJECTED', 'EXPIRED'],
+    };
     const counts = ORDER_STATUS_META.map((meta) => ({
       ...meta,
-      value: orders.filter((o) => o.status === meta.key).length,
+      value: orders.filter((o) => (statusMatchMap[meta.key] || [meta.key]).includes(o.status)).length,
     }));
 
     const refunded = orders.filter((o) => o.refund?.status && o.refund.status !== 'NONE').length;

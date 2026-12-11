@@ -18,6 +18,7 @@ const {
   sellerReturnDecisionSchema,
   sellerReviewReplySchema,
   updateSellerSettingsSchema,
+  requestPayoutSchema,
 } = require('./vendor.validation');
 
 const router = Router();
@@ -66,6 +67,18 @@ router.get('/my/orders', authenticate, requireApprovedSeller, (req, res) => cont
 router.get('/my/orders/:orderId', authenticate, requireApprovedSeller, (req, res) =>
   controller.getMyOrderDetail(req, res)
 );
+router.get('/my/orders/:orderId/invoice', authenticate, requireApprovedSeller, (req, res) =>
+  controller.downloadMyOrderInvoice(req, res)
+);
+router.get('/my/inventory/movements', authenticate, requireApprovedSeller, (req, res) =>
+  controller.listMyInventoryMovements(req, res)
+);
+router.get('/my/questions', authenticate, requireApprovedSeller, (req, res) =>
+  controller.listMyQuestions(req, res)
+);
+router.post('/my/questions/:questionId/answer', authenticate, requireApprovedSeller, (req, res) =>
+  controller.answerMyQuestion(req, res)
+);
 router.patch(
   '/my/orders/:orderId/status',
   authenticate,
@@ -92,6 +105,13 @@ router.patch(
 
 router.get('/my/earnings', authenticate, requireApprovedSeller, (req, res) => controller.getMyEarnings(req, res));
 router.get('/my/payouts', authenticate, requireApprovedSeller, (req, res) => controller.getMyPayouts(req, res));
+router.post(
+  '/my/payouts/request',
+  authenticate,
+  requireApprovedSeller,
+  validate(requestPayoutSchema),
+  (req, res) => controller.requestMyPayout(req, res)
+);
 
 router.get('/my/reviews', authenticate, requireApprovedSeller, (req, res) => controller.listMyReviews(req, res));
 router.post(

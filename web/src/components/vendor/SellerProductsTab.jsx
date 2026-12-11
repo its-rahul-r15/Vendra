@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ImagePlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { History, ImagePlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { catalogApi, vendorsApi } from '@/api'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
@@ -23,6 +23,10 @@ const EMPTY_FORM = {
   leadTimeDays: '0',
   unit: 'piece',
   gstPercent: '5',
+  sku: '',
+  weightGrams: '',
+  colorsText: '',
+  specsText: '',
   variants: [],
 }
 
@@ -44,6 +48,10 @@ export function SellerProductsTab({ vendor }) {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyTitle, setHistoryTitle] = useState('Inventory Movements')
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [movements, setMovements] = useState([])
 
   useEffect(() => {
     catalogApi
@@ -113,6 +121,12 @@ export function SellerProductsTab({ vendor }) {
       leadTimeDays: String(listing.leadTimeDays || 0),
       unit: item.attributes?.unit || 'piece',
       gstPercent: String(item.tax?.gstPercent ?? 5),
+      sku: item.sku || '',
+      weightGrams: item.weightGrams ? String(item.weightGrams) : '',
+      colorsText: Array.isArray(listing.colors) ? listing.colors.join(', ') : '',
+      specsText: Array.isArray(item.specifications)
+        ? item.specifications.map((s) => `${s.key}: ${s.value}`).join('\n')
+        : '',
       variants: (listing.variants || []).map((v) => ({
         name: v.name || '',
         priceRupees: String((v.pricePaise || 0) / 100),
@@ -120,6 +134,24 @@ export function SellerProductsTab({ vendor }) {
       })),
     })
     setModalOpen(true)
+  }
+
+  async function openHistoryModal(listing = null) {
+    setHistoryTitle(listing?.itemId?.name ? `Stock Log: ${listing.itemId.name}` : 'All Inventory Movements')
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    try {
+      const res = await vendorsApi.myInventoryMovements(
+        { listingId: listing?._id || undefined, limit: 30 },
+        vendor._id,
+      )
+      setMovements(res?.movements || [])
+    } catch (err) {
+      toast(err.message || 'Could not load inventory logs', 'error')
+      setMovements([])
+    } finally {
+      setHistoryLoading(false)
+    }
   }
 
   async function handleImageUpload(e) {
@@ -162,6 +194,24 @@ export function SellerProductsTab({ vendor }) {
       ? [form.image.trim()]
       : []
 
+    const specifications = String(form.specsText || '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const idx = line.indexOf(':')
+        if (idx === -1) return null
+        const key = line.slice(0, idx).trim()
+        const value = line.slice(idx + 1).trim()
+        return key && value ? { key, value } : null
+      })
+      .filter(Boolean)
+
+    const colors = String(form.colorsText || '')
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean)
+
     const payload = {
       name: form.name.trim(),
       categoryId: form.categoryId,
@@ -186,6 +236,12 @@ export function SellerProductsTab({ vendor }) {
       leadTimeDays: Math.max(0, Number(form.leadTimeDays) || 0),
       unit: form.unit.trim() || 'piece',
       gstPercent: Number(form.gstPercent) || 0,
+      sku: form.sku.trim(),
+      ...(form.weightGrams !== '' && Number(form.weightGrams) >= 0
+        ? { weightGrams: Number(form.weightGrams) }
+        : {}),
+      colors,
+      specifications,
     }
 
     setSaving(true)
@@ -232,14 +288,24 @@ export function SellerProductsTab({ vendor }) {
               {products.length} {products.length === 1 ? 'listing' : 'listings'} shown
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#044e4a] hover:bg-[#06635e] px-4 text-xs font-bold text-white shadow-xs transition cursor-pointer"
-          >
-            <Plus className="size-4" />
-            <span>Add Product</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openHistoryModal(null)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#d5e3de] bg-[#fafdfc] hover:bg-[#eefaf6] px-4 text-xs font-bold text-[#044e4a] transition cursor-pointer"
+            >
+              <History className="size-4" />
+              <span>Stock Logs</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#044e4a] hover:bg-[#06635e] px-4 text-xs font-bold text-white shadow-xs transition cursor-pointer"
+            >
+              <Plus className="size-4" />
+              <span>Add Product</span>
+            </button>
+          </div>
         </div>
 
         {/* Search Left + Pill Dropdowns Right */}
@@ -419,6 +485,14 @@ export function SellerProductsTab({ vendor }) {
                           <div className="inline-flex items-center justify-end gap-1">
                             <button
                               type="button"
+                              onClick={() => openHistoryModal(listing)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
+                              title="Inventory history"
+                            >
+                              <History className="size-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditModal(listing)}
                               className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
                               title="Edit product"
@@ -525,11 +599,16 @@ export function SellerProductsTab({ vendor }) {
                             className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
                           >
                             <option value="">Select Category</option>
-                            {categories.map((c) => (
-                              <option key={c._id} value={c._id}>
-                                {c.name}
-                              </option>
-                            ))}
+                            {categories.map((c) => {
+                              const parentName = c.parentId
+                                ? categories.find((p) => String(p._id) === String(c.parentId))?.name
+                                : ''
+                              return (
+                                <option key={c._id} value={c._id}>
+                                  {parentName ? `${parentName} → ${c.name}` : c.name}
+                                </option>
+                              )
+                            })}
                           </select>
                         </div>
                       </div>
@@ -590,6 +669,92 @@ export function SellerProductsTab({ vendor }) {
                             <option value="draft">Draft</option>
                           </select>
                         </div>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-4">
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">SKU</label>
+                          <input
+                            type="text"
+                            placeholder="Optional SKU"
+                            value={form.sku}
+                            onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">Unit</label>
+                          <input
+                            type="text"
+                            placeholder="piece / kg / pack"
+                            value={form.unit}
+                            onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">GST %</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="28"
+                            step="0.5"
+                            value={form.gstPercent}
+                            onChange={(e) => setForm({ ...form, gstPercent: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">Reorder Alert</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={form.reorderLevel}
+                            onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">
+                            Weight (grams)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Optional weight in g"
+                            value={form.weightGrams}
+                            onChange={(e) => setForm({ ...form, weightGrams: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-700">
+                            Colors (comma separated)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Black, Navy, Ivory"
+                            value={form.colorsText}
+                            onChange={(e) => setForm({ ...form, colorsText: e.target.value })}
+                            className="mt-1 h-10 w-full rounded-xl border border-[#d5e3de] bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0d9488]"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-slate-700">
+                          Specifications (one per line: Key: Value)
+                        </label>
+                        <textarea
+                          rows={2}
+                          placeholder={'Material: Cotton\nOrigin: Jaipur'}
+                          value={form.specsText}
+                          onChange={(e) => setForm({ ...form, specsText: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#d5e3de] bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-[#0d9488]"
+                        />
                       </div>
 
                       <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-slate-800">
@@ -782,6 +947,71 @@ export function SellerProductsTab({ vendor }) {
                       </button>
                     </div>
                   </form>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {/* Inventory History Modal */}
+      {historyOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]">
+              <div className="w-full max-w-2xl rounded-2xl border border-[#e2ece8] bg-white p-6 shadow-2xl max-h-[85vh] flex flex-col">
+                <div className="flex items-center justify-between pb-3 border-b border-[#e2ece8]">
+                  <h3 className="text-base font-bold text-slate-900">{historyTitle}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryOpen(false)}
+                    className="size-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="mt-4 overflow-y-auto flex-1">
+                  {historyLoading ? (
+                    <div className="flex justify-center py-12">
+                      <Spinner className="size-6 text-[#044e4a]" />
+                    </div>
+                  ) : !movements.length ? (
+                    <p className="py-10 text-center text-xs text-slate-500">
+                      No stock movement logs recorded yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#edf4f1] text-xs">
+                      {movements.map((m) => (
+                        <div key={m._id} className="flex items-center justify-between gap-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">
+                              {m.listingId?.itemId?.name || 'Product'}{' '}
+                              <span className="ml-1 rounded-full bg-[#eefaf6] px-2 py-0.5 text-[10px] font-bold text-[#044e4a]">
+                                {m.type}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {m.reason || 'Stock adjustment'}{' '}
+                              {m.orderId?.orderNumber ? `• #${m.orderId.orderNumber}` : ''}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p
+                              className={`font-extrabold tabular-nums ${
+                                m.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                              }`}
+                            >
+                              {m.delta >= 0 ? `+${m.delta}` : m.delta} (Avail: {m.afterAvailable})
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {m.createdAt
+                                ? new Date(m.createdAt).toLocaleString('en-IN')
+                                : '—'}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Package, Clock, ArrowRight, Store } from 'lucide-react'
 import { ordersApi } from '@/api'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
@@ -23,6 +23,8 @@ const STATUS_TONE = {
 
 export function OrdersPage() {
   const { ready } = useRequireAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const checkoutFilter = searchParams.get('checkout')
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -34,6 +36,10 @@ export function OrdersPage() {
       .catch(() => setOrders([]))
       .finally(() => setLoading(false))
   }, [ready])
+
+  const displayedOrders = checkoutFilter
+    ? orders.filter((o) => String(o.checkoutId || '') === checkoutFilter)
+    : orders
 
   if (!ready || loading) {
     return (
@@ -58,17 +64,30 @@ export function OrdersPage() {
 
   return (
     <div className="container-app py-10 animate-rise">
-      <div className="mb-8 border-b border-[#e7e5df] pb-6">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#737069]">
-          Purchase History
-        </span>
-        <h1 className="mt-1 text-3xl font-black text-[#0a0a0a]">
-          Your Orders ({orders.length})
-        </h1>
+      <div className="mb-8 border-b border-[#e7e5df] pb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#737069]">
+            {checkoutFilter ? 'Multi-Seller Checkout Split' : 'Purchase History'}
+          </span>
+          <h1 className="mt-1 text-3xl font-black text-[#0a0a0a]">
+            {checkoutFilter
+              ? `Checkout Sub-Orders (${displayedOrders.length})`
+              : `Your Orders (${displayedOrders.length})`}
+          </h1>
+        </div>
+        {checkoutFilter && (
+          <button
+            type="button"
+            onClick={() => setSearchParams({})}
+            className="rounded-lg border border-[#e7e5df] px-3 py-1.5 text-xs font-bold text-[#0a0a0a] hover:bg-slate-50 cursor-pointer"
+          >
+            View All Orders
+          </button>
+        )}
       </div>
 
       <div className="space-y-4">
-        {orders.map((order) => {
+        {displayedOrders.map((order) => {
           const id = order._id || order.id
           const status = String(order.orderStatus || order.status || 'PLACED').toUpperCase()
           const items = Array.isArray(order.items) ? order.items : []

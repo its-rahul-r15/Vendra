@@ -181,6 +181,11 @@ class VendorController {
     return res.json(formatResponse(result));
   }
 
+  async requestMyPayout(req, res) {
+    const settlement = await vendorService.requestSellerPayout(req.vendor, req.body, req.user);
+    return res.status(201).json(formatResponse({ settlement }, 'Payout request submitted'));
+  }
+
   async listMyReviews(req, res) {
     const result = await vendorService.listSellerReviews(req.vendor, req.query);
     return res.json(formatResponse(result));
@@ -194,6 +199,37 @@ class VendorController {
   async updateMySettings(req, res) {
     const vendor = await vendorService.updateSellerSettings(req.vendor, req.body, req.user);
     return res.json(formatResponse({ vendor }, 'Store settings updated'));
+  }
+
+  async downloadMyOrderInvoice(req, res) {
+    const { pdfBuffer, order } = await vendorService.getSellerOrderInvoicePdf(req.vendor, req.params.orderId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="invoice-${order.invoice?.invoiceNumber || order.orderNumber}.pdf"`
+    );
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  }
+
+  async listMyInventoryMovements(req, res) {
+    const result = await vendorService.getSellerInventoryMovements(req.vendor, req.query);
+    return res.json(formatResponse(result));
+  }
+
+  async listMyQuestions(req, res) {
+    const result = await vendorService.listSellerQuestions(req.vendor, req.query);
+    return res.json(formatResponse(result));
+  }
+
+  async answerMyQuestion(req, res) {
+    const question = await vendorService.answerSellerQuestion(
+      req.vendor,
+      req.params.questionId,
+      req.body?.text,
+      req.user
+    );
+    return res.json(formatResponse({ question }, 'Answer posted'));
   }
 }
 

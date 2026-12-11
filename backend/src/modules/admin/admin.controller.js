@@ -253,6 +253,92 @@ async function getPublicHeroConfigs(req, res) {
   return success(res, { configs }, 'Public hero configs retrieved');
 }
 
+// ===== FINANCE, PAYOUTS & SELLER GOVERNANCE =====
+
+async function updateSellerCommission(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  const vendor = await adminService.updateSellerCommissionAdmin(req.user.id, req.params.vendorId, req.body, meta);
+  return success(res, { vendor }, 'Seller commission updated');
+}
+
+async function getSellerEarnings(req, res) {
+  const result = await adminService.getSellerEarningsAdmin(req.params.vendorId, req.query);
+  return success(res, result);
+}
+
+async function getSellerOrders(req, res) {
+  const result = await adminService.listSellerOrdersAdmin(req.params.vendorId, req.query);
+  return success(res, result);
+}
+
+async function suspendSeller(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  const vendor = await adminService.suspendSellerAdmin(req.user.id, req.params.vendorId, req.body?.reason, meta);
+  return success(res, { vendor }, 'Seller suspended');
+}
+
+async function reactivateSeller(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  const vendor = await adminService.reactivateSellerAdmin(req.user.id, req.params.vendorId, meta);
+  return success(res, { vendor }, 'Seller reactivated');
+}
+
+async function listPayouts(req, res) {
+  const ledgerService = require('../ledger/ledger.service');
+  const result = await ledgerService.listPayoutsAdmin(req.query);
+  return success(res, result);
+}
+
+async function createPayout(req, res) {
+  const ledgerService = require('../ledger/ledger.service');
+  const settlement = await ledgerService.createPayoutAdmin(req.user.id, req.body);
+  return success(res, { settlement }, 'Settlement created', 201);
+}
+
+async function approvePayout(req, res) {
+  const ledgerService = require('../ledger/ledger.service');
+  const settlement = await ledgerService.approvePayoutAdmin(req.user.id, req.params.id);
+  return success(res, { settlement }, 'Payout approved');
+}
+
+async function rejectPayout(req, res) {
+  const ledgerService = require('../ledger/ledger.service');
+  const settlement = await ledgerService.rejectPayoutAdmin(req.user.id, req.params.id, req.body?.reason);
+  return success(res, { settlement }, 'Payout rejected');
+}
+
+async function markPayoutPaid(req, res) {
+  const ledgerService = require('../ledger/ledger.service');
+  const settlement = await ledgerService.markPayoutPaidAdmin(req.user.id, req.params.id, req.body);
+  return success(res, { settlement }, 'Payout marked as paid');
+}
+
+async function listPayments(req, res) {
+  const result = await adminService.listPaymentsAdmin(req.query);
+  return success(res, result);
+}
+
+async function listReturns(req, res) {
+  const result = await adminService.listReturnsAdmin(req.query);
+  return success(res, result);
+}
+
+async function getUserDetail(req, res) {
+  const result = await adminService.getUserDetailAdmin(req.params.userId);
+  return success(res, result);
+}
+
+async function listReviews(req, res) {
+  const result = await adminService.listReviewsAdmin(req.query);
+  return success(res, result);
+}
+
+async function toggleReviewVisibility(req, res) {
+  const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+  const review = await adminService.toggleReviewVisibilityAdmin(req.user.id, req.params.id, req.body?.isVisible, meta);
+  return success(res, { review }, 'Review moderation updated');
+}
+
 module.exports = {
   getDashboard,
   listUsers,
@@ -293,4 +379,19 @@ module.exports = {
   reorderHeroConfigs,
   seedDefaultHeroConfigs,
   getPublicHeroConfigs,
+  updateSellerCommission,
+  getSellerEarnings,
+  getSellerOrders,
+  suspendSeller,
+  reactivateSeller,
+  listPayouts,
+  createPayout,
+  approvePayout,
+  rejectPayout,
+  markPayoutPaid,
+  listPayments,
+  listReturns,
+  getUserDetail,
+  listReviews,
+  toggleReviewVisibility,
 };

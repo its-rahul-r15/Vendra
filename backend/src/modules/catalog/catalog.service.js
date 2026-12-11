@@ -3,6 +3,7 @@
 const CatalogItem = require('./catalogItem.model');
 const VendorListing = require('./vendorListing.model');
 const Category = require('./category.model');
+const Brand = require('./brand.model');
 const Vendor = require('../vendors/vendor.model');
 const { VERTICALS, VENDOR_TYPES, VENDOR_OWNERSHIP } = require('../../common/constants/orderStatuses');
 const { BusinessError, NotFoundError, ValidationError, ForbiddenError } = require('../../common/errors');
@@ -57,7 +58,14 @@ class CatalogService {
 
   async getListing(listingId) {
     const listing = await VendorListing.findOne({ _id: listingId, vertical: VERTICALS.COMMERCE, isAvailable: true })
-      .populate({ path: 'itemId', match: { status: 'active' }, populate: { path: 'categoryId', select: 'name slug image' } })
+      .populate({
+        path: 'itemId',
+        match: { status: 'active' },
+        populate: [
+          { path: 'categoryId', select: 'name slug image' },
+          { path: 'brandId', select: 'name slug logo' },
+        ],
+      })
       .populate('vendorId', 'name images')
       .lean();
     if (!listing?.itemId) throw new NotFoundError('Product not found', ERROR_CODES.NOT_FOUND);
@@ -68,11 +76,112 @@ class CatalogService {
     const filter = { vertical: VERTICALS.COMMERCE };
     if (!includeUnavailable) filter.isAvailable = true;
     return VendorListing.find(filter)
-      .populate({ path: 'itemId', match: includeUnavailable ? {} : { status: 'active' }, populate: { path: 'categoryId', select: 'name slug image' } })
+      .populate({
+        path: 'itemId',
+        match: includeUnavailable ? {} : { status: 'active' },
+        populate: [
+          { path: 'categoryId', select: 'name slug image parentId' },
+          { path: 'brandId', select: 'name slug logo' },
+        ],
+      })
       .populate('vendorId', 'name images')
       .sort({ sortOrder: 1, createdAt: -1 })
       .lean()
       .then((listings) => listings.filter((listing) => listing.itemId));
+  }
+
+  async listBrands({ includeInactive = false } = {}) {
+    const filter = includeInactive ? {} : { isActive: true };
+    return Brand.find(filter).sort({ name: 1 }).lean();
+  }
+
+  async createBrand(data, actor = null) {
+    const name = String(data.name || '').trim();
+    if (!name) throw new ValidationError('Brand name is required');
+    const slug = (data.slug || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const brand = await Brand.create({
+      name,
+      slug,
+      logo: data.logo || '',
+      description: data.description || '',
+      isActive: data.isActive !== false,
+    });
+    if (actor) {
+      await auditService.log({ actor, action: 'BRAND_CREATED', entity: { type: 'Brand', id: brand._id }, after: brand.toObject() });
+    }
+    return brand;
+  }
+
+  async updateBrand(brandId, data, actor = null) {
+    const brand = await Brand.findById(brandId);
+    if (!brand) throw new NotFoundError('Brand not found', ERROR_CODES.NOT_FOUND);
+    if (data.name !== undefined) brand.name = String(data.name).trim();
+    if (data.logo !== undefined) brand.logo = data.logo;
+    if (data.description !== undefined) brand.description = data.description;
+    if (data.isActive !== undefined) brand.isActive = Boolean(data.isActive);
+    await brand.save();
+    if (actor) {
+      await auditService.log({ actor, action: 'BRAND_UPDATED', entity: { type: 'Brand', id: brand._id }, after: brand.toObject() });
+    }
+    return brand;
+  }
+
+  async deleteBrand(brandId, actor = null) {
+    const brand = await Brand.findByIdAndDelete(brandId);
+    if (!brand) throw new NotFoundError('Brand not found', ERROR_CODES.NOT_FOUND);
+    if (actor) {
+      await auditService.log({ actor, action: 'BRAND_DELETED', entity: { type: 'Brand', id: brandId } });
+    }
+    return { deleted: true };
+  }
+
+  async setProductApproval(listingId, { approvalStatus, rejectionReason = '', isFeatured }, actor = null) {
+    const listing = await VendorListing.findById(listingId);
+    if (!listing) throw new NotFoundError('Product listing not found', ERROR_CODES.NOT_FOUND);
+    if (approvalStatus !== undefined) {
+      listing.approvalStatus = approvalStatus;
+      listing.rejectionReason = approvalStatus === 'rejected' ? rejectionReason : undefined;
+      if (approvalStatus === 'rejected') listing.isAvailable = false;
+      if (approvalStatus === 'approved' && (listing.stock?.available > 0 || !listing.stock?.track)) {
+        listing.isAvailable = true;
+      }
+    }
+    if (isFeatured !== undefined) {
+      listing.isFeatured = Boolean(isFeatured);
+    }
+    await listing.save();
+    if (actor) {
+      await auditService.log({
+        actor,
+        action: 'PRODUCT_GOVERNANCE_UPDATED',
+        entity: { type: 'VendorListing', id: listing._id },
+        after: { approvalStatus: listing.approvalStatus, isFeatured: listing.isFeatured },
+      });
+    }
+    return listing;
+  }
+
+  async listProductQuestions(listingId) {
+    const ProductQuestion = require('./productQuestion.model');
+    return ProductQuestion.find({ listingId, isVisible: true })
+      .populate('userId', 'name avatar')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+  }
+
+  async askProductQuestion(listingId, actor, questionText) {
+    const text = String(questionText || '').trim();
+    if (text.length < 4) throw new ValidationError('Question must be at least 4 characters');
+    const listing = await VendorListing.findById(listingId).select('vendorId').lean();
+    if (!listing) throw new NotFoundError('Product not found', ERROR_CODES.NOT_FOUND);
+    const ProductQuestion = require('./productQuestion.model');
+    return ProductQuestion.create({
+      listingId,
+      vendorId: listing.vendorId,
+      userId: actor.id,
+      question: text,
+    });
   }
 
   async createCommerceProduct(data, actor) {
@@ -92,6 +201,7 @@ class CatalogService {
       scope: 'vendor',
       vendorId: vendor._id,
       categoryId: data.categoryId,
+      brandId: data.brandId || undefined,
       description: data.description || '',
       media: data.image ? [{ url: data.image, type: 'image', isPrimary: true }] : [],
       tags: data.tags || [],
@@ -99,6 +209,7 @@ class CatalogService {
       attributes: {
         unit: data.unit || 'piece',
         barcode: data.sku || undefined,
+        sku: data.sku || undefined,
         ...(Array.isArray(data.colors) ? { colors: data.colors } : {}),
       },
       status: data.isActive === false ? 'draft' : 'active',
@@ -111,6 +222,8 @@ class CatalogService {
       vertical: VERTICALS.COMMERCE,
       pricePaise: Number(data.pricePaise),
       mrpPaise: Number(data.mrpPaise || data.pricePaise),
+      variants: Array.isArray(data.variants) ? data.variants : [],
+      isFeatured: Boolean(data.isFeatured),
       stock: { track: true, available: Number(data.stock ?? 0), reserved: 0 },
       isAvailable: data.isActive !== false && Number(data.stock ?? 0) > 0,
     });
@@ -134,13 +247,17 @@ class CatalogService {
     for (const field of ['name', 'description', 'categoryId', 'status']) {
       if (data[field] !== undefined) item[field] = data[field];
     }
+    if (data.brandId !== undefined) item.brandId = data.brandId || undefined;
     if (data.image !== undefined) item.media = data.image ? [{ url: data.image, type: 'image', isPrimary: true }] : [];
     if (data.tags !== undefined) {
       item.tags = data.tags;
       item.searchTerms = data.tags;
     }
     if (data.unit !== undefined) item.attributes.unit = data.unit;
-    if (data.sku !== undefined) item.attributes.barcode = data.sku;
+    if (data.sku !== undefined) {
+      item.attributes.barcode = data.sku;
+      item.attributes.sku = data.sku;
+    }
     if (data.colors !== undefined) item.attributes.colors = Array.isArray(data.colors) ? data.colors : [];
     if (data.gstPercent !== undefined) item.tax.gstPercent = Number(data.gstPercent);
     if (data.hsn !== undefined) item.tax.hsn = data.hsn || undefined;
@@ -149,6 +266,8 @@ class CatalogService {
     if (data.pricePaise !== undefined) listing.pricePaise = Number(data.pricePaise);
     if (data.mrpPaise !== undefined) listing.mrpPaise = Number(data.mrpPaise);
     if (data.stock !== undefined) listing.stock.available = Number(data.stock);
+    if (data.variants !== undefined && Array.isArray(data.variants)) listing.variants = data.variants;
+    if (data.isFeatured !== undefined) listing.isFeatured = Boolean(data.isFeatured);
     if (data.isActive !== undefined) listing.isAvailable = Boolean(data.isActive) && listing.stock.available > 0;
     else if (data.stock !== undefined && listing.stock.available <= 0) listing.isAvailable = false;
     listing.version += 1;

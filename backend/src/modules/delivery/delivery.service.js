@@ -203,6 +203,23 @@ async function updateDeliveryStatus(userId, orderId, newStatus) {
       timestamp: new Date(),
       reason: 'Delivered to customer',
     });
+    if (String(order.payment?.method || '').toUpperCase() === 'COD') {
+      order.payment = order.payment || {};
+      order.payment.status = 'COD_COLLECTED';
+    }
+    try {
+      const ledgerService = require('../ledger/ledger.service');
+      const ledgerRes = await ledgerService.recordOrderDelivered(order);
+      if (ledgerRes) {
+        order.pricing = {
+          ...(order.pricing || {}),
+          commissionPaise: ledgerRes.commissionPaise,
+          vendorPayablePaise: ledgerRes.vendorPayablePaise,
+        };
+      }
+    } catch {
+      // non-blocking ledger sync
+    }
     await order.save();
   } else if (upperStatus === 'OUT_FOR_DELIVERY' || upperStatus === 'PICKED_UP') {
     order.orderStatus = ORDER_STATUS.OUT_FOR_DELIVERY;

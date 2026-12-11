@@ -112,8 +112,20 @@ class SettingsService {
         },
       },
       valueProps: homeConfig?.valueProps || [],
-      minAppVersion: '1.0.0',
-      maintenance: false,
+      versioning: homeConfig?.remoteSettings?.versioning || {
+        minSupportedVersion: '1.0.0',
+        latestVersion: '1.2.0',
+        playStoreUrl: 'market://details?id=com.vendra.app',
+      },
+      maintenance: homeConfig?.remoteSettings?.maintenance || {
+        isUnderMaintenance: false,
+        message: 'Vendra platform par scheduled maintenance chal rahi hai. Hum jald wapas aayenge.',
+      },
+      featureFlags: homeConfig?.remoteSettings?.featureFlags || {
+        enableCOD: true,
+        enableWallet: false,
+      },
+      minAppVersion: homeConfig?.remoteSettings?.versioning?.minSupportedVersion || '1.0.0',
     };
 
     try {

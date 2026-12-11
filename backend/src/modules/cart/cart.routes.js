@@ -9,6 +9,7 @@ router.use(authenticate);
 
 router.get('/', controller.getCart);
 router.post('/items', controller.addItem);
+router.put('/sync', controller.syncCart);
 router.patch('/items/:menuItemId', controller.updateItem);
 router.delete('/items/:menuItemId', controller.removeItem);
 router.delete('/', controller.clearCart);

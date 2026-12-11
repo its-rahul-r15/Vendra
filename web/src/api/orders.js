@@ -31,6 +31,11 @@ export const ordersApi = {
     return data?.order
   },
 
+  async downloadInvoice(id) {
+    const res = await api.get(`/orders/${id}/invoice`, { responseType: 'blob' })
+    return res.data
+  },
+
   // Vendor endpoints
   async getRestaurantOrders(restaurantId, params = {}) {
     const { data, meta } = unwrap(await api.get(`/orders/restaurant/${restaurantId}`, { params }))

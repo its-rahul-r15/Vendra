@@ -6,20 +6,26 @@ export const cartApi = {
     return data?.cart || { items: [], subtotal: 0 }
   },
 
-  async addItem(menuItemId, quantity = 1) {
-    const { data } = unwrap(await api.post('/cart/items', { menuItemId, quantity }))
+  async addItem(payload) {
+    const body = typeof payload === 'string' ? { listingId: payload, quantity: 1 } : payload
+    const { data } = unwrap(await api.post('/cart/items', body))
     return data?.cart
   },
 
-  async updateItem(menuItemId, quantity) {
+  async sync(items) {
+    const { data } = unwrap(await api.put('/cart/sync', { items }))
+    return data?.cart
+  },
+
+  async updateItem(keyOrId, quantity) {
     const { data } = unwrap(
-      await api.patch(`/cart/items/${menuItemId}`, { quantity }),
+      await api.patch(`/cart/items/${encodeURIComponent(String(keyOrId))}`, { quantity }),
     )
     return data?.cart
   },
 
-  async removeItem(menuItemId) {
-    const { data } = unwrap(await api.delete(`/cart/items/${menuItemId}`))
+  async removeItem(keyOrId) {
+    const { data } = unwrap(await api.delete(`/cart/items/${encodeURIComponent(String(keyOrId))}`))
     return data?.cart
   },
 

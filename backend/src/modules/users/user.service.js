@@ -123,6 +123,39 @@ async function deleteProfile(userId) {
   return { success: true };
 }
 
+async function getWishlist(userId) {
+  const user = await User.findById(userId)
+    .select('wishlist')
+    .populate({
+      path: 'wishlist',
+      populate: [
+        { path: 'itemId', populate: { path: 'categoryId', select: 'name' } },
+        { path: 'vendorId', select: 'name slug images' },
+      ],
+    })
+    .lean();
+  if (!user) throw new NotFoundError('User not found');
+  return (user.wishlist || []).filter((l) => l && l._id && l.status !== 'archived');
+}
+
+async function addToWishlist(userId, listingId) {
+  const mongoose = require('mongoose');
+  if (!mongoose.Types.ObjectId.isValid(listingId)) {
+    throw new BusinessError('Invalid product id', ERROR_CODES.VALIDATION_ERROR, 400);
+  }
+  const VendorListing = require('../catalog/vendorListing.model');
+  const exists = await VendorListing.exists({ _id: listingId, status: { $ne: 'archived' } });
+  if (!exists) throw new NotFoundError('Product not found');
+
+  await User.findByIdAndUpdate(userId, { $addToSet: { wishlist: listingId } });
+  return getWishlist(userId);
+}
+
+async function removeFromWishlist(userId, listingId) {
+  await User.findByIdAndUpdate(userId, { $pull: { wishlist: listingId } });
+  return getWishlist(userId);
+}
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -133,4 +166,7 @@ module.exports = {
   deleteAddress,
   updateFcmToken,
   deleteProfile,
+  getWishlist,
+  addToWishlist,
+  removeFromWishlist,
 };

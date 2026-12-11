@@ -52,4 +52,32 @@ async function deleteMe(req, res) {
   success(res, null, 'Account deactivated successfully');
 }
 
-module.exports = { getMe, updateMe, uploadAvatar, getAddresses, addAddress, updateAddress, deleteAddress, updateFcmToken, deleteMe };
+async function getWishlist(req, res) {
+  const wishlist = await userService.getWishlist(req.user.id);
+  success(res, { wishlist });
+}
+
+async function addToWishlist(req, res) {
+  const wishlist = await userService.addToWishlist(req.user.id, req.params.listingId);
+  success(res, { wishlist }, 'Added to wishlist');
+}
+
+async function removeFromWishlist(req, res) {
+  const wishlist = await userService.removeFromWishlist(req.user.id, req.params.listingId);
+  success(res, { wishlist }, 'Removed from wishlist');
+}
+
+module.exports = {
+  getMe,
+  updateMe,
+  uploadAvatar,
+  getAddresses,
+  addAddress,
+  updateAddress,
+  deleteAddress,
+  updateFcmToken,
+  deleteMe,
+  getWishlist,
+  addToWishlist,
+  removeFromWishlist,
+};

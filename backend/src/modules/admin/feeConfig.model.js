@@ -30,6 +30,10 @@ const feeConfigSchema = new mongoose.Schema(
     surgeFee: { type: Number, default: 0, min: 0 }, // in paise (0 = ₹0)
     surgeFeeEnabled: { type: Boolean, default: false },
 
+    defaultCommissionPercent: { type: Number, default: 15, min: 0, max: 100 },
+    defaultCommissionFlatPaise: { type: Number, default: 0, min: 0 },
+    minPayoutPaise: { type: Number, default: 10000, min: 0 }, // ₹100 default min payout
+
     customFees: [customFeeSchema],
 
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

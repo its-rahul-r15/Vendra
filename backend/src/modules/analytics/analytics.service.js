@@ -92,7 +92,7 @@ async function getPlatformAnalytics({ days = 30 } = {}) {
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          totalGmv: { $sum: '$totalAmount' },
+          totalGmv: { $sum: { $ifNull: ['$pricing.totalPaise', { $ifNull: ['$totalAmount', 0] }] } },
           totalOrders: { $sum: 1 },
         },
       },

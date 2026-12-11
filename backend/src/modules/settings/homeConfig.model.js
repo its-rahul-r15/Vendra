@@ -129,6 +129,24 @@ const homeConfigSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: defaultCompanyInfo,
     },
+    remoteSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({
+        versioning: {
+          minSupportedVersion: '1.0.0',
+          latestVersion: '1.2.0',
+          playStoreUrl: 'market://details?id=com.vendra.app',
+        },
+        maintenance: {
+          isUnderMaintenance: false,
+          message: 'Vendra platform par scheduled maintenance chal rahi hai. Hum jald wapas aayenge.',
+        },
+        featureFlags: {
+          enableCOD: true,
+          enableWallet: false,
+        },
+      }),
+    },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

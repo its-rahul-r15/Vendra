@@ -16,71 +16,87 @@ export const MasterData = () => {
   const [newDietary, setNewDietary] = useState('');
   const [newReason, setNewReason] = useState('');
 
+  const normalizeItems = (list, key = 'name') =>
+    (Array.isArray(list) ? list : []).map((item, idx) =>
+      typeof item === 'string'
+        ? { _id: `local-${idx}`, name: item }
+        : { _id: item._id || item.id || `local-${idx}`, name: item[key] || item.name || item.reason || String(item) }
+    );
+
+  const loadAllMasters = async () => {
+    const [cRes, dRes, rRes] = await Promise.allSettled([
+      api.getMasters('cuisines'),
+      api.getMasters('dietary-types'),
+      api.getMasters('cancellation-reasons'),
+    ]);
+
+    if (cRes.status === 'fulfilled') {
+      setCuisines(normalizeItems(cRes.value?.cuisines || cRes.value));
+    }
+    if (dRes.status === 'fulfilled') {
+      setDietaryTypes(normalizeItems(dRes.value?.dietaryTypes || dRes.value));
+    }
+    if (rRes.status === 'fulfilled') {
+      setCancelReasons(normalizeItems(rRes.value?.cancellationReasons || rRes.value, 'reason'));
+    }
+  };
+
   useEffect(() => {
-    api
-      .getMasters('cuisines')
-      .then((res) => {
-        const list = res.cuisines || res || [];
-        if (Array.isArray(list)) setCuisines(list.map((c) => c.name || c));
-      })
-      .catch(() => {
-        setCuisines(['North Indian', 'Biryani', 'Chinese', 'South Indian', 'Burgers & Fast Food']);
-      });
-
-    api
-      .getMasters('dietary-types')
-      .then((res) => {
-        const list = res.dietaryTypes || res || [];
-        if (Array.isArray(list)) setDietaryTypes(list.map((d) => d.name || d));
-      })
-      .catch(() => {
-        setDietaryTypes(['Pure Veg', 'Non-Veg', 'Contains Egg', 'Vegan']);
-      });
-
-    api
-      .getMasters('cancellation-reasons')
-      .then((res) => {
-        const list = res.cancellationReasons || res || [];
-        if (Array.isArray(list)) setCancelReasons(list.map((r) => r.reason || r.name || r));
-      })
-      .catch(() => {
-        setCancelReasons([
-          'Item Out of Stock',
-          'Customer Address Unreachable',
-          'Extreme Weather',
-        ]);
-      });
+    loadAllMasters();
   }, []);
 
   const addCuisine = async (e) => {
     e.preventDefault();
     if (!newCuisine.trim()) return;
     try {
-      await api.createMaster('cuisines', { name: newCuisine.trim() });
-      setCuisines([...cuisines, newCuisine.trim()]);
+      const res = await api.createMaster('cuisines', { name: newCuisine.trim() });
+      const created = res?.record || res?.cuisine || res;
+      setCuisines((prev) => [...prev, { _id: created?._id || `tmp-${Date.now()}`, name: newCuisine.trim() }]);
       setNewCuisine('');
       showToast('Cuisine tag saved to backend!');
-    } catch {
-      setCuisines([...cuisines, newCuisine.trim()]);
-      setNewCuisine('');
-      showToast('Cuisine tag added!');
+    } catch (err) {
+      showToast(`Failed to save cuisine: ${err.response?.data?.message || err.message}`, 'error');
     }
   };
 
-  const addDietary = (e) => {
+  const addDietary = async (e) => {
     e.preventDefault();
     if (!newDietary.trim()) return;
-    setDietaryTypes([...dietaryTypes, newDietary.trim()]);
-    setNewDietary('');
-    showToast('Dietary tag added!');
+    try {
+      const res = await api.createMaster('dietary-types', { name: newDietary.trim() });
+      const created = res?.record || res?.dietaryType || res;
+      setDietaryTypes((prev) => [...prev, { _id: created?._id || `tmp-${Date.now()}`, name: newDietary.trim() }]);
+      setNewDietary('');
+      showToast('Dietary tag saved to backend!');
+    } catch (err) {
+      showToast(`Failed to save dietary tag: ${err.response?.data?.message || err.message}`, 'error');
+    }
   };
 
-  const addReason = (e) => {
+  const addReason = async (e) => {
     e.preventDefault();
     if (!newReason.trim()) return;
-    setCancelReasons([...cancelReasons, newReason.trim()]);
-    setNewReason('');
-    showToast('Cancellation reason added!');
+    try {
+      const res = await api.createMaster('cancellation-reasons', { name: newReason.trim(), role: 'all' });
+      const created = res?.record || res?.cancellationReason || res;
+      setCancelReasons((prev) => [...prev, { _id: created?._id || `tmp-${Date.now()}`, name: newReason.trim() }]);
+      setNewReason('');
+      showToast('Cancellation reason saved to backend!');
+    } catch (err) {
+      showToast(`Failed to save reason: ${err.response?.data?.message || err.message}`, 'error');
+    }
+  };
+
+  const deleteMasterItem = async (type, item, setter) => {
+    try {
+      if (item._id && !String(item._id).startsWith('local-') && !String(item._id).startsWith('tmp-')) {
+        await api.deleteMaster(type, item._id);
+      }
+      setter((prev) => prev.filter((x) => x._id !== item._id));
+      showToast('Item removed from master data');
+    } catch (err) {
+      showToast(`Failed to delete item: ${err.response?.data?.message || err.message}`, 'error');
+    }
   };
 
   return (
@@ -116,13 +132,13 @@ export const MasterData = () => {
               <div className="space-y-1.5 max-h-80 overflow-y-auto">
                 {cuisines.map((c, i) => (
                   <div
-                    key={i}
+                    key={c._id || i}
                     className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
                   >
-                    <span className="font-medium text-slate-800">{c}</span>
+                    <span className="font-medium text-slate-800">{c.name}</span>
                     <button
                       type="button"
-                      onClick={() => setCuisines(cuisines.filter((_, idx) => idx !== i))}
+                      onClick={() => deleteMasterItem('cuisines', c, setCuisines)}
                       className="text-slate-400 hover:text-rose-600 cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
@@ -152,13 +168,13 @@ export const MasterData = () => {
               <div className="space-y-1.5 max-h-80 overflow-y-auto">
                 {dietaryTypes.map((d, i) => (
                   <div
-                    key={i}
+                    key={d._id || i}
                     className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
                   >
-                    <span className="font-medium text-slate-800">{d}</span>
+                    <span className="font-medium text-slate-800">{d.name}</span>
                     <button
                       type="button"
-                      onClick={() => setDietaryTypes(dietaryTypes.filter((_, idx) => idx !== i))}
+                      onClick={() => deleteMasterItem('dietary-types', d, setDietaryTypes)}
                       className="text-slate-400 hover:text-rose-600 cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
@@ -188,13 +204,13 @@ export const MasterData = () => {
               <div className="space-y-1.5 max-h-80 overflow-y-auto">
                 {cancelReasons.map((r, i) => (
                   <div
-                    key={i}
+                    key={r._id || i}
                     className="flex items-center justify-between rounded-xl border border-[#e2ece8] bg-white px-3 py-2 text-xs"
                   >
-                    <span className="font-medium text-slate-700">{r}</span>
+                    <span className="font-medium text-slate-700">{r.name}</span>
                     <button
                       type="button"
-                      onClick={() => setCancelReasons(cancelReasons.filter((_, idx) => idx !== i))}
+                      onClick={() => deleteMasterItem('cancellation-reasons', r, setCancelReasons)}
                       className="text-slate-400 hover:text-rose-600 ml-2 cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />

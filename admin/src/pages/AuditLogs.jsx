@@ -165,10 +165,10 @@ export const AuditLogs = () => {
                         </Avatar>
                         <div>
                           <p className="font-semibold text-slate-900 text-xs">
-                            {log.admin?.name || 'Platform Admin'}
+                            {log.admin?.name || log.actor?.role || 'System'}
                           </p>
                           <p className="text-[11px] text-slate-400">
-                            {log.admin?.email || 'admin@vendra.com'}
+                            {log.admin?.email || (log.actor?.id ? `ID: ${String(log.actor.id).slice(-6)}` : 'automated@vendra.com')}
                           </p>
                         </div>
                       </div>
@@ -192,7 +192,7 @@ export const AuditLogs = () => {
                       {log.ipAddress || '127.0.0.1'}
                     </TableCell>
                     <TableCell className="text-right text-xs text-slate-500 whitespace-nowrap">
-                      {formatShortDate(log.createdAt)}
+                      {formatShortDate(log.at || log.createdAt)}
                     </TableCell>
                   </TableRow>
                 ))

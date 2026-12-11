@@ -15,26 +15,41 @@ const logger = require('../../config/logger');
 const { getPagination, buildPaginationMeta } = require('../../common/utils/pagination');
 
 async function getDashboardOverview() {
+  const LedgerEntry = require('../ledger/ledgerEntry.model');
   const [
     totalUsers,
+    totalCustomers,
     activeSellers,
+    pendingSellerApprovals,
+    totalProducts,
     activeOrders,
+    pendingOrdersCount,
     totalDeliveries,
     revenueAgg,
+    commissionAgg,
   ] = await Promise.all([
     User.countDocuments(),
+    User.countDocuments({ role: { $in: ['customer', 'user'] } }),
     Vendor.countDocuments({
       'approval.status': 'approved',
       isActive: true,
       vertical: { $nin: ['food', 'grocery'] },
     }),
+    Vendor.countDocuments({ 'approval.status': 'pending' }),
+    VendorListing.countDocuments({ status: { $ne: 'archived' } }),
     Order.countDocuments({
       orderStatus: {
         $in: [
           ORDER_STATUS.PENDING,
+          ORDER_STATUS.PLACED,
+          ORDER_STATUS.ACCEPTED,
           ORDER_STATUS.CONFIRMED,
           ORDER_STATUS.PREPARING,
+          ORDER_STATUS.PACKED,
           ORDER_STATUS.READY_FOR_PICKUP,
+          ORDER_STATUS.READY,
+          ORDER_STATUS.SHIPPED,
+          ORDER_STATUS.PICKED_UP,
           ORDER_STATUS.OUT_FOR_DELIVERY,
           'pending',
           'confirmed',
@@ -44,11 +59,14 @@ async function getDashboardOverview() {
         ],
       },
     }),
+    Order.countDocuments({
+      orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PLACED, 'pending', 'placed'] },
+    }),
     DeliveryPartner.countDocuments({ isOnline: true }),
     Order.aggregate([
       {
         $match: {
-          orderStatus: { $nin: [ORDER_STATUS.CANCELLED, 'cancelled', 'CANCELLED'] },
+          orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.EXPIRED, ORDER_STATUS.REJECTED, 'cancelled', 'CANCELLED'] },
         },
       },
       {
@@ -64,24 +82,32 @@ async function getDashboardOverview() {
         },
       },
     ]),
+    LedgerEntry.aggregate([
+      { $match: { accountType: 'PLATFORM_COMMISSION' } },
+      { $group: { _id: null, total: { $sum: { $subtract: ['$creditPaise', '$debitPaise'] } } } },
+    ]),
   ]);
 
   const platformStats = revenueAgg[0] || { totalRevenue: 0, totalOrders: 0, totalDeliveryFees: 0 };
+  const totalCommissionPaise = commissionAgg[0]?.total || 0;
 
   return {
-    users: { total: totalUsers },
+    users: { total: totalUsers, customers: totalCustomers },
     restaurants: { total: activeSellers },
-    sellers: { active: activeSellers, total: activeSellers },
-    orders: { active: activeOrders, total: platformStats.totalOrders },
+    sellers: { active: activeSellers, total: activeSellers, pendingApprovals: pendingSellerApprovals },
+    catalog: { totalProducts },
+    orders: { active: activeOrders, pending: pendingOrdersCount, total: platformStats.totalOrders },
     riders: { online: totalDeliveries },
     logistics: { onlineRiders: totalDeliveries },
     finance: {
       totalRevenue: platformStats.totalRevenue,
       totalDeliveryFees: platformStats.totalDeliveryFees,
+      totalCommissionPaise,
     },
     financials: {
       grossMerchandiseValue: platformStats.totalRevenue,
       totalDeliveryFees: platformStats.totalDeliveryFees,
+      totalCommissionPaise,
     },
   };
 }
@@ -156,9 +182,13 @@ async function updateUserStatus(adminId, targetUserId, { role, isActive }, meta 
 async function listSellersAdmin(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const filter = {
-    'approval.status': 'approved',
     vertical: { $nin: ['food', 'grocery'] },
   };
+  if (query.approvalStatus && query.approvalStatus !== 'all') {
+    filter['approval.status'] = query.approvalStatus;
+  } else if (!query.approvalStatus) {
+    filter['approval.status'] = { $in: ['approved', 'suspended'] };
+  }
 
   if (query.isActive !== undefined) {
     filter.isOpen = query.isActive === 'true' || query.isActive === true;
@@ -425,6 +455,16 @@ async function updateFeeConfig(adminId, payload, meta = {}) {
   if (payload.surgeFee !== undefined) config.surgeFee = Math.max(0, Number(payload.surgeFee));
   if (payload.surgeFeeEnabled !== undefined) config.surgeFeeEnabled = Boolean(payload.surgeFeeEnabled);
 
+  if (payload.defaultCommissionPercent !== undefined) {
+    config.defaultCommissionPercent = Math.min(100, Math.max(0, Number(payload.defaultCommissionPercent)));
+  }
+  if (payload.defaultCommissionFlatPaise !== undefined) {
+    config.defaultCommissionFlatPaise = Math.max(0, Number(payload.defaultCommissionFlatPaise));
+  }
+  if (payload.minPayoutPaise !== undefined) {
+    config.minPayoutPaise = Math.max(0, Number(payload.minPayoutPaise));
+  }
+
   if (Array.isArray(payload.customFees)) {
     config.customFees = payload.customFees.map((f) => ({
       name: f.name || 'Custom Fee',
@@ -597,9 +637,9 @@ async function sendNotificationBroadcast(adminId, payload = {}, meta = {}) {
   } else if (targetAudience === 'customers' || targetAudience === 'users') {
     userFilter.role = { $in: ['customer', 'user'] };
   } else if (targetAudience === 'riders') {
-    userFilter.role = 'rider';
+    userFilter.role = { $in: ['rider', 'delivery_partner'] };
   } else if (targetAudience === 'owners') {
-    userFilter.role = 'restaurant_owner';
+    userFilter.role = { $in: ['restaurant_owner', 'merchant_owner', 'merchant_staff'] };
   }
 
   const targetUsers = await User.find(userFilter).select('_id fcmToken role name phone email').lean();
@@ -786,7 +826,12 @@ async function listOrdersAdmin(query) {
 async function updateOrderStatusAdmin(adminId, orderId, { status, reason }, meta = {}) {
   const orderService = require('../orders/order.service');
   const user = await User.findById(adminId);
-  const order = await orderService.updateOrderStatus(orderId, status, user || { id: adminId, role: 'super_admin' });
+  const order = await orderService.updateOrderStatus(
+    orderId,
+    status,
+    user || { id: adminId, role: 'super_admin' },
+    { reason }
+  );
   await logAudit({
     adminId,
     action: 'ADMIN_ORDER_STATUS_OVERRIDE',
@@ -819,31 +864,271 @@ async function processRefundAdmin(adminId, orderId, { amountPaise, reason, reaso
   const order = await Order.findById(orderId);
   if (!order) throw new NotFoundError('Order not found');
 
+  const Refund = require('../payments/refund.model');
+  const ledgerService = require('../ledger/ledger.service');
+  const razorpayClient = require('../../integrations/razorpay.client');
+
+  const orderTotalPaise =
+    Number(order.pricing?.totalPaise) ||
+    (Number(order.totalAmount) ? Math.round(Number(order.totalAmount) * 100) : 0);
+  const resolvedAmountPaise = Number(amountPaise) || orderTotalPaise;
+  if (resolvedAmountPaise <= 0) {
+    throw new BusinessError('Refund amount must be greater than zero');
+  }
+
+  let gatewayRefundId = `REF-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const rzpPaymentId = order.payment?.razorpayPaymentId || order.payment?.transactionId;
+  if (
+    String(order.payment?.method || '').toUpperCase() === 'ONLINE' &&
+    rzpPaymentId &&
+    String(rzpPaymentId).startsWith('pay_') &&
+    (refundTo || 'ORIGINAL') === 'ORIGINAL'
+  ) {
+    const rzpRefund = await razorpayClient.createRefund(rzpPaymentId, resolvedAmountPaise);
+    if (rzpRefund?.id) gatewayRefundId = rzpRefund.id;
+  }
+
+  const refundDoc = await Refund.create({
+    orderId: order._id,
+    amountPaise: resolvedAmountPaise,
+    reason: reason || 'Admin processed refund',
+    status: 'PROCESSED',
+    razorpayRefundId: gatewayRefundId,
+    initiatedBy: { id: adminId, role: 'admin' },
+    approvedBy: { id: adminId, role: 'admin' },
+  });
+
+  order.payment = order.payment || {};
+  order.payment.refundedPaise = (order.payment.refundedPaise || 0) + resolvedAmountPaise;
+  order.payment.status =
+    order.payment.refundedPaise >= orderTotalPaise
+      ? PAYMENT_STATUS.REFUNDED
+      : PAYMENT_STATUS.PARTIALLY_REFUNDED;
+
+  if (order.returnRequest?.status === 'APPROVED' || order.returnRequest?.status === 'REQUESTED') {
+    order.returnRequest.status = 'COMPLETED';
+    order.returnRequest.reviewedAt = order.returnRequest.reviewedAt || new Date();
+    order.returnRequest.reviewedBy = order.returnRequest.reviewedBy || adminId;
+  }
+
   order.refund = {
     status: 'COMPLETED',
-    amountPaise: Number(amountPaise) || 0,
+    amountPaise: resolvedAmountPaise,
     reason: reason || '',
     reasonCode: reasonCode || 'OTHER',
     refundTo: refundTo || 'ORIGINAL',
     processedAt: new Date(),
     processedBy: adminId,
-    transactionId: `REF-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    transactionId: gatewayRefundId,
     notes: notes || '',
   };
 
   await order.save();
+  await ledgerService.recordOrderRefund(order, resolvedAmountPaise).catch(() => {});
 
   await logAudit({
     adminId,
     action: 'ADMIN_ORDER_REFUND',
     resource: 'Order',
     resourceId: String(orderId),
-    changes: { refund: order.refund },
+    changes: { refund: order.refund, refundId: refundDoc._id },
     ipAddress: meta.ip,
     userAgent: meta.userAgent,
   });
 
   return order;
+}
+
+async function updateSellerCommissionAdmin(adminId, vendorId, { percent, flatPaise }, meta = {}) {
+  const vendor = await Vendor.findById(vendorId);
+  if (!vendor) throw new NotFoundError('Seller not found');
+  const before = vendor.commission ? { ...vendor.commission } : {};
+  vendor.commission = {
+    percent: percent !== undefined ? Math.min(100, Math.max(0, Number(percent))) : (vendor.commission?.percent ?? 15),
+    flatPaise: flatPaise !== undefined ? Math.max(0, Number(flatPaise)) : (vendor.commission?.flatPaise ?? 0),
+  };
+  await vendor.save();
+
+  await logAudit({
+    adminId,
+    action: 'SELLER_COMMISSION_UPDATED',
+    resource: 'Vendor',
+    resourceId: String(vendorId),
+    changes: { before, after: vendor.commission },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+
+  return vendor;
+}
+
+async function getSellerEarningsAdmin(vendorId, query = {}) {
+  const vendor = await Vendor.findById(vendorId).lean();
+  if (!vendor) throw new NotFoundError('Seller not found');
+  const vendorService = require('../vendors/vendor.service');
+  return vendorService.getSellerEarnings(vendor, query);
+}
+
+async function listSellerOrdersAdmin(vendorId, query = {}) {
+  const { page, limit, skip } = getPagination(query);
+  const filter = { $or: [{ vendorId }, { restaurant: vendorId }] };
+  if (query.status && query.status !== 'all') {
+    filter.orderStatus = { $in: [String(query.status).toUpperCase(), String(query.status).toLowerCase()] };
+  }
+  const [orders, total] = await Promise.all([
+    Order.find(filter)
+      .populate('customerId', 'name phone email')
+      .populate('user', 'name phone email')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+  return { orders, meta: buildPaginationMeta(total, page, limit) };
+}
+
+async function suspendSellerAdmin(adminId, vendorId, reason = 'Suspended by platform admin', meta = {}) {
+  const vendor = await Vendor.findById(vendorId);
+  if (!vendor) throw new NotFoundError('Seller not found');
+  const before = { approvalStatus: vendor.approval?.status, isActive: vendor.isActive, isOpen: vendor.isOpen };
+  vendor.approval = {
+    ...(vendor.approval || {}),
+    status: 'suspended',
+    reviewedBy: adminId,
+    reviewedAt: new Date(),
+    adminNote: reason,
+  };
+  vendor.isActive = false;
+  vendor.isOpen = false;
+  await vendor.save();
+
+  await logAudit({
+    adminId,
+    action: 'SELLER_SUSPENDED',
+    resource: 'Vendor',
+    resourceId: String(vendorId),
+    changes: { before, after: { approvalStatus: 'suspended', isActive: false, reason } },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+  return vendor;
+}
+
+async function reactivateSellerAdmin(adminId, vendorId, meta = {}) {
+  const vendor = await Vendor.findById(vendorId);
+  if (!vendor) throw new NotFoundError('Seller not found');
+  vendor.approval = {
+    ...(vendor.approval || {}),
+    status: 'approved',
+    reviewedBy: adminId,
+    reviewedAt: new Date(),
+  };
+  vendor.isActive = true;
+  vendor.isOpen = true;
+  await vendor.save();
+
+  await logAudit({
+    adminId,
+    action: 'SELLER_REACTIVATED',
+    resource: 'Vendor',
+    resourceId: String(vendorId),
+    changes: { approvalStatus: 'approved', isActive: true },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+  return vendor;
+}
+
+async function listPaymentsAdmin(query = {}) {
+  const Payment = require('../payments/payment.model');
+  const { page, limit, skip } = getPagination(query);
+  const filter = {};
+  if (query.status && query.status !== 'all') filter.status = query.status;
+  if (query.method && query.method !== 'all') filter.method = query.method;
+
+  const [payments, total] = await Promise.all([
+    Payment.find(filter)
+      .populate('order', 'orderNumber orderStatus pricing vendorId')
+      .populate('user', 'name email phone')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Payment.countDocuments(filter),
+  ]);
+  return { payments, meta: buildPaginationMeta(total, page, limit) };
+}
+
+async function listReturnsAdmin(query = {}) {
+  const { page, limit, skip } = getPagination(query);
+  const filter = {
+    'returnRequest.status':
+      query.status && query.status !== 'all' ? String(query.status).toUpperCase() : { $ne: 'NONE' },
+  };
+  const [orders, total] = await Promise.all([
+    Order.find(filter)
+      .populate('customerId', 'name phone email')
+      .populate('user', 'name phone email')
+      .populate('vendorId', 'name')
+      .sort({ 'returnRequest.requestedAt': -1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+  return { returns: orders, meta: buildPaginationMeta(total, page, limit) };
+}
+
+async function getUserDetailAdmin(userId) {
+  const user = await User.findById(userId).lean();
+  if (!user) throw new NotFoundError('User not found');
+  const orders = await Order.find({ $or: [{ customerId: userId }, { user: userId }] })
+    .populate('vendorId', 'name')
+    .populate('restaurant', 'name')
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+  return { user, orders };
+}
+
+async function listReviewsAdmin(query = {}) {
+  const Review = require('../reviews/review.model');
+  const { page, limit, skip } = getPagination(query);
+  const filter = {};
+  if (query.visibility === 'visible') filter.isVisible = true;
+  if (query.visibility === 'hidden') filter.isVisible = false;
+
+  const [reviews, total] = await Promise.all([
+    Review.find(filter)
+      .populate('user', 'name email avatar')
+      .populate('vendorId', 'name')
+      .populate('order', 'orderNumber')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Review.countDocuments(filter),
+  ]);
+  return { reviews, meta: buildPaginationMeta(total, page, limit) };
+}
+
+async function toggleReviewVisibilityAdmin(adminId, reviewId, isVisible, meta = {}) {
+  const Review = require('../reviews/review.model');
+  const review = await Review.findById(reviewId);
+  if (!review) throw new NotFoundError('Review not found');
+  review.isVisible = isVisible !== undefined ? Boolean(isVisible) : !review.isVisible;
+  await review.save();
+  await logAudit({
+    adminId,
+    action: 'REVIEW_VISIBILITY_UPDATED',
+    resource: 'Review',
+    resourceId: String(reviewId),
+    changes: { isVisible: review.isVisible },
+    ipAddress: meta.ip,
+    userAgent: meta.userAgent,
+  });
+  return review;
 }
 
 async function generateInvoiceAdmin(adminId, orderId, { gstNumber }, meta = {}) {
@@ -914,7 +1199,7 @@ async function bulkUpdateOrderStatusAdmin(adminId, orderIds, status, reason, met
 
   for (const id of orderIds) {
     try {
-      await orderService.updateOrderStatus(id, status, user || { id: adminId, role: 'super_admin' });
+      await orderService.updateOrderStatus(id, status, user || { id: adminId, role: 'super_admin' }, { reason });
       success.push(id);
     } catch (err) {
       failed.push({ id, error: err.message });
@@ -1158,6 +1443,16 @@ module.exports = {
   sendInvoiceAdmin,
   getOrderDetailAdmin,
   bulkUpdateOrderStatusAdmin,
+  updateSellerCommissionAdmin,
+  getSellerEarningsAdmin,
+  listSellerOrdersAdmin,
+  suspendSellerAdmin,
+  reactivateSellerAdmin,
+  listPaymentsAdmin,
+  listReturnsAdmin,
+  getUserDetailAdmin,
+  listReviewsAdmin,
+  toggleReviewVisibilityAdmin,
   // Hero config functions
   listHeroConfigs,
   getHeroConfig,

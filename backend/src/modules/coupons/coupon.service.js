@@ -4,8 +4,8 @@ const Coupon = require('./coupon.model');
 const { NotFoundError, BusinessError } = require('../../common/errors');
 const ERROR_CODES = require('../../common/constants/errorCodes');
 
-async function validateCoupon(code, userId, cartTotal, restaurantId) {
-  const coupon = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
+async function validateCoupon(code, userId, cartTotal, storeId = null) {
+  const coupon = await Coupon.findOne({ code: String(code || '').toUpperCase().trim(), isActive: true });
 
   if (!coupon) throw new BusinessError('Invalid coupon code', ERROR_CODES.COUPON_INVALID);
 
@@ -17,7 +17,7 @@ async function validateCoupon(code, userId, cartTotal, restaurantId) {
     throw new BusinessError('Coupon usage limit reached', ERROR_CODES.COUPON_LIMIT_REACHED);
   }
 
-  const userUsageCount = coupon.usedBy.filter((uid) => uid.toString() === userId).length;
+  const userUsageCount = (coupon.usedBy || []).filter((uid) => uid.toString() === String(userId)).length;
   if (userUsageCount >= (coupon.perUserLimit || 1)) {
     throw new BusinessError('You have already used this coupon', ERROR_CODES.COUPON_LIMIT_REACHED);
   }
@@ -29,8 +29,9 @@ async function validateCoupon(code, userId, cartTotal, restaurantId) {
     );
   }
 
-  if (coupon.restaurantId && coupon.restaurantId.toString() !== restaurantId) {
-    throw new BusinessError('Coupon not valid for this restaurant', ERROR_CODES.COUPON_INVALID);
+  const scopedStoreId = coupon.vendorId || coupon.restaurantId;
+  if (scopedStoreId && storeId && scopedStoreId.toString() !== String(storeId)) {
+    throw new BusinessError('Coupon not valid for this store', ERROR_CODES.COUPON_INVALID);
   }
 
   let discountAmount;
@@ -54,12 +55,30 @@ async function redeemCoupon(couponId, userId) {
 }
 
 async function createCoupon(data) {
+  const rawType = data.discountType === 'percentage' ? 'percent' : data.discountType;
+  const resolvedValue =
+    data.value !== undefined
+      ? data.value
+      : data.discountValue !== undefined
+        ? data.discountValue
+        : rawType === 'percent'
+          ? data.discountPercentage
+          : data.discountAmount;
+
   const normalized = {
     ...data,
-    discountType: data.discountType === 'percentage' ? 'percent' : data.discountType,
-    value: data.value !== undefined ? data.value : data.discountValue,
-    minOrderAmount: data.minOrderAmount !== undefined ? data.minOrderAmount : (data.minOrderValue || 0),
-    maxDiscount: data.maxDiscount !== undefined ? data.maxDiscount : data.maxDiscountAmount,
+    discountType: rawType,
+    value: Number(resolvedValue),
+    minOrderAmount:
+      data.minOrderAmount !== undefined
+        ? Number(data.minOrderAmount)
+        : Number(data.minOrderValue || 0),
+    maxDiscount:
+      data.maxDiscount !== undefined
+        ? Number(data.maxDiscount)
+        : data.maxDiscountAmount !== undefined
+          ? Number(data.maxDiscountAmount)
+          : undefined,
     expiresAt: data.expiresAt || data.validUntil || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
   };
   return Coupon.create(normalized);

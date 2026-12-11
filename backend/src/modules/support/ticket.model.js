@@ -11,7 +11,7 @@ const messageSchema = new mongoose.Schema(
     },
     senderRole: {
       type: String,
-      enum: ['customer', 'restaurant_owner', 'delivery_partner', 'admin'],
+      enum: ['customer', 'restaurant_owner', 'merchant_owner', 'merchant_staff', 'delivery_partner', 'admin', 'super_admin', 'ops_admin', 'support_admin'],
       required: true,
     },
     text: {

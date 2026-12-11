@@ -35,6 +35,18 @@ export const catalogApi = {
     return data?.listing
   },
 
+  async productQuestions(listingId) {
+    const { data } = unwrap(await api.get(`/catalog/products/${listingId}/questions`))
+    return data?.questions || []
+  },
+
+  async askQuestion(listingId, question) {
+    const { data } = unwrap(
+      await api.post(`/catalog/products/${listingId}/questions`, { question }),
+    )
+    return data?.question
+  },
+
   // Vendor listing management
   async createListing(payload) {
     const { data } = unwrap(await api.post('/catalog/listings', payload))

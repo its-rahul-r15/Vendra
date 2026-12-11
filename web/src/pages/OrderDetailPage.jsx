@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
-  CheckCircle2,
-  Clock,
+  Download,
+  ExternalLink,
   MapPin,
-  Package,
-  Store,
+  RotateCcw,
+  Star,
   Truck,
   XCircle,
 } from 'lucide-react'
-import { ordersApi } from '@/api'
+import { ordersApi, reviewsApi } from '@/api'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
@@ -21,11 +21,19 @@ import { Button } from '@/components/ui/Button'
 
 const STATUS_STEPS = [
   { key: 'PLACED', label: 'Order Placed' },
-  { key: 'ACCEPTED', label: 'Accepted by Merchant' },
-  { key: 'PREPARING', label: 'Packaging / In Prep' },
-  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
+  { key: 'CONFIRMED', label: 'Confirmed' },
+  { key: 'PACKED', label: 'Packed' },
+  { key: 'SHIPPED', label: 'Shipped' },
   { key: 'DELIVERED', label: 'Delivered' },
 ]
+
+function normalizeStepKey(status) {
+  const s = String(status || 'PLACED').toUpperCase()
+  if (s === 'ACCEPTED') return 'CONFIRMED'
+  if (['PREPARING', 'READY', 'READY_FOR_PICKUP'].includes(s)) return 'PACKED'
+  if (s === 'OUT_FOR_DELIVERY') return 'SHIPPED'
+  return s
+}
 
 export function OrderDetailPage() {
   const { id } = useParams()
@@ -41,6 +49,12 @@ export function OrderDetailPage() {
   const [showReturnModal, setShowReturnModal] = useState(false)
   const [returnReason, setReturnReason] = useState('')
   const [requestingReturn, setRequestingReturn] = useState(false)
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false)
+  const [showReviewModal, setShowReviewModal] = useState(false)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewText, setReviewText] = useState('')
+  const [submittingReview, setSubmittingReview] = useState(false)
+  const [reviewSubmitted, setReviewSubmitted] = useState(false)
 
   useEffect(() => {
     if (!ready) return
@@ -91,10 +105,11 @@ export function OrderDetailPage() {
   const canRequestReturn = isDelivered && (!order.returnRequest?.status || order.returnRequest.status === 'NONE')
 
   const totalPaise =
-    order.totalAmount ??
     order.pricing?.totalPaise ??
+    order.totalAmount ??
     order.grandTotal ??
     0
+  const taxPaise = order.pricing?.taxPaise ?? 0
   const subtotalPaise =
     order.subtotal ??
     order.pricing?.itemsPaise ??
@@ -150,6 +165,43 @@ export function OrderDetailPage() {
     }
   }
 
+  async function handleDownloadInvoice() {
+    setDownloadingInvoice(true)
+    try {
+      const blob = await ordersApi.downloadInvoice(id)
+      const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `invoice-${order.orderNumber || id}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      toast(err.message || 'Could not download invoice', 'error')
+    } finally {
+      setDownloadingInvoice(false)
+    }
+  }
+
+  async function handleSubmitReview() {
+    setSubmittingReview(true)
+    try {
+      await reviewsApi.create({
+        orderId: id,
+        rating: reviewRating,
+        text: reviewText.trim(),
+      })
+      toast('Thank you! Your review has been published.', 'success')
+      setShowReviewModal(false)
+      setReviewSubmitted(true)
+    } catch (err) {
+      toast(err.message || 'Could not submit review', 'error')
+    } finally {
+      setSubmittingReview(false)
+    }
+  }
+
   return (
     <div className="container-app max-w-4xl py-10 animate-rise">
       <Link
@@ -174,10 +226,35 @@ export function OrderDetailPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Badge tone={isCancelled ? 'nonveg' : isDelivered ? 'veg' : 'warn'}>
               {status.replace(/_/g, ' ')}
             </Badge>
+
+            {!isCancelled ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={downloadingInvoice}
+                onClick={handleDownloadInvoice}
+                className="text-xs inline-flex items-center gap-1.5"
+              >
+                <Download className="size-3.5" />
+                {downloadingInvoice ? 'Downloading…' : 'Invoice PDF'}
+              </Button>
+            ) : null}
+
+            {isDelivered && !reviewSubmitted ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowReviewModal(true)}
+                className="text-xs inline-flex items-center gap-1.5"
+              >
+                <Star className="size-3.5 text-amber-500" />
+                Write Review
+              </Button>
+            ) : null}
 
             {canCancel ? (
               <Button
@@ -195,8 +272,9 @@ export function OrderDetailPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowReturnModal(true)}
-                className="text-xs"
+                className="text-xs inline-flex items-center gap-1.5"
               >
+                <RotateCcw className="size-3.5" />
                 Request Return
               </Button>
             ) : null}
@@ -222,9 +300,10 @@ export function OrderDetailPage() {
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               {STATUS_STEPS.map((step, idx) => {
-                const currentIdx = STATUS_STEPS.findIndex((s) => s.key === status)
+                const activeStepKey = normalizeStepKey(status)
+                const currentIdx = STATUS_STEPS.findIndex((s) => s.key === activeStepKey)
                 const isPassed = currentIdx >= idx
-                const isCurrent = step.key === status
+                const isCurrent = step.key === activeStepKey
 
                 return (
                   <div
@@ -246,6 +325,46 @@ export function OrderDetailPage() {
               })}
             </div>
           )}
+
+          {(order.shipping?.carrier || order.shipping?.trackingNumber) ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7e5df] bg-white px-4 py-3 text-xs">
+              <div className="flex items-center gap-2.5 text-[#0a0a0a]">
+                <Truck className="size-4 text-[#0d9488] shrink-0" />
+                <span>
+                  Courier: <strong>{order.shipping.carrier || 'Standard'}</strong>
+                  {order.shipping.trackingNumber ? (
+                    <> • AWB: <span className="font-mono font-bold">{order.shipping.trackingNumber}</span></>
+                  ) : null}
+                </span>
+              </div>
+              {order.shipping.trackingUrl ? (
+                <a
+                  href={order.shipping.trackingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-[#2874f0] hover:underline"
+                >
+                  Track Shipment <ExternalLink className="size-3" />
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+
+          {order.returnRequest?.status && order.returnRequest.status !== 'NONE' ? (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <p className="font-bold">
+                Return Status: {order.returnRequest.status}
+              </p>
+              {order.returnRequest.reason ? (
+                <p className="mt-0.5 text-[11px]">Reason: {order.returnRequest.reason}</p>
+              ) : null}
+              {order.refund?.status && order.refund.status !== 'NONE' ? (
+                <p className="mt-0.5 text-[11px] font-semibold">
+                  Refund: {order.refund.status} ({formatINRFromPaise(order.refund.amountPaise || 0)})
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Order Items Table */}
@@ -314,6 +433,12 @@ export function OrderDetailPage() {
               <span>Platform Fee</span>
               <span className="font-semibold">{formatINRFromPaise(platformPaise)}</span>
             </div>
+            {taxPaise > 0 ? (
+              <div className="flex justify-between text-[#575550]">
+                <span>GST / Tax</span>
+                <span className="font-semibold">{formatINRFromPaise(taxPaise)}</span>
+              </div>
+            ) : null}
             {discountPaise > 0 ? (
               <div className="flex justify-between text-[#1e7041]">
                 <span>Discount</span>
@@ -388,6 +513,49 @@ export function OrderDetailPage() {
               </Button>
               <Button variant="primary" size="sm" disabled={requestingReturn} onClick={handleRequestReturn}>
                 {requestingReturn ? 'Submitting…' : 'Submit Return'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Review Modal */}
+      {showReviewModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl animate-rise">
+            <h3 className="text-lg font-bold text-[#0a0a0a]">Rate &amp; Review Order</h3>
+            <p className="mt-1 text-xs text-[#737069]">
+              Share your experience with {order.vendorId?.name || order.restaurant?.name || 'this store'}.
+            </p>
+            <div className="mt-4 flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setReviewRating(star)}
+                  className="p-1 cursor-pointer"
+                >
+                  <Star
+                    className={`size-7 ${
+                      star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+              placeholder="Write about product quality, packaging, or delivery..."
+              rows={3}
+              className="mt-4 w-full rounded-xl border border-[#e7e5df] p-3 text-sm text-[#121212] outline-none focus:border-[#0a0a0a]"
+            />
+            <div className="mt-5 flex justify-end gap-3">
+              <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" disabled={submittingReview} onClick={handleSubmitReview}>
+                {submittingReview ? 'Submitting…' : 'Submit Review'}
               </Button>
             </div>
           </div>

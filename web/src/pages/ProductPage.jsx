@@ -2,6 +2,8 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ChevronRight,
+  Heart,
+  HelpCircle,
   Minus,
   Plus,
   ShieldCheck,
@@ -15,8 +17,9 @@ import {
   Check,
   PackageCheck,
 } from 'lucide-react'
-import { catalogApi, feedApi } from '@/api'
+import { catalogApi, feedApi, reviewsApi, usersApi } from '@/api'
 import { ProductCard } from '@/components/commerce/ProductCard'
+import { useAuthStore } from '@/stores/auth.store'
 import { useCartStore } from '@/stores/cart.store'
 import { useUiStore } from '@/stores/ui.store'
 import { formatINRFromPaise } from '@/utils/money'
@@ -85,15 +88,26 @@ export function ProductPage() {
     deliveryText: '',
     warrantyText: '',
   })
+  const [reviews, setReviews] = useState([])
+  const [reviewStats, setReviewStats] = useState({ average: 0, count: 0 })
+  const [questions, setQuestions] = useState([])
+  const [questionDraft, setQuestionDraft] = useState('')
+  const [askingQuestion, setAskingQuestion] = useState(false)
+  const [wishlisted, setWishlisted] = useState(false)
+  const [togglingWishlist, setTogglingWishlist] = useState(false)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
 
   const addItem = useCartStore((state) => state.addItem)
   const setQuantity = useCartStore((state) => state.setQuantity)
-  const quantity = useCartStore(
-    (state) =>
-      state.cart.items.find(
-        (item) => item.id === id || item.listingId === id
-      )?.quantity || 0
-  )
+  const cartItems = useCartStore((state) => state.cart.items)
+  const activeVariantObj = Array.isArray(listing?.variants) ? listing.variants[selectedVariantIdx] : null
+  const activeCartKey = `${id}::${activeVariantObj?.name || ''}::${selectedColor || ''}`
+  const quantity =
+    cartItems.find(
+      (item) =>
+        item.cartKey === activeCartKey ||
+        (!item.variantName && !item.color && (item.id === id || item.listingId === id))
+    )?.quantity || 0
   const toast = useUiStore((state) => state.toast)
 
   useEffect(() => {
@@ -104,8 +118,14 @@ export function ProductPage() {
     setSelectedColor('')
     setSelectedVariantIdx(0)
 
-    Promise.allSettled([catalogApi.product(id), feedApi.config()])
-      .then(async ([productRes, configRes]) => {
+    Promise.allSettled([
+      catalogApi.product(id),
+      feedApi.config(),
+      reviewsApi.byProduct(id),
+      catalogApi.productQuestions(id),
+      isAuthenticated ? usersApi.wishlist() : Promise.resolve([]),
+    ])
+      .then(async ([productRes, configRes, revRes, qRes, wishRes]) => {
         if (!active) return
 
         if (configRes.status === 'fulfilled' && configRes.value?.companyInfo?.trustBadges) {
@@ -113,6 +133,19 @@ export function ProductPage() {
             deliveryText: configRes.value.companyInfo.trustBadges.deliveryText || '',
             warrantyText: configRes.value.companyInfo.trustBadges.warrantyText || '',
           })
+        }
+
+        if (revRes.status === 'fulfilled') {
+          setReviews(revRes.value?.reviews || [])
+          setReviewStats(revRes.value?.stats || { average: 0, count: 0 })
+        }
+
+        if (qRes.status === 'fulfilled') {
+          setQuestions(qRes.value || [])
+        }
+
+        if (wishRes.status === 'fulfilled' && Array.isArray(wishRes.value)) {
+          setWishlisted(wishRes.value.some((w) => String(w._id) === String(id)))
         }
 
         if (productRes.status !== 'fulfilled' || !productRes.value) {
@@ -259,6 +292,55 @@ export function ProductPage() {
     }
   }
 
+  async function handleToggleWishlist() {
+    if (!isAuthenticated) {
+      toast('Please sign in to save items to your wishlist', 'info')
+      navigate('/login')
+      return
+    }
+    setTogglingWishlist(true)
+    try {
+      if (wishlisted) {
+        await usersApi.removeFromWishlist(id)
+        setWishlisted(false)
+        toast('Removed from wishlist', 'info')
+      } else {
+        await usersApi.addToWishlist(id)
+        setWishlisted(true)
+        toast('Saved to wishlist', 'success')
+      }
+    } catch (err) {
+      toast(err.message || 'Could not update wishlist', 'error')
+    } finally {
+      setTogglingWishlist(false)
+    }
+  }
+
+  async function handleAskQuestion(e) {
+    e.preventDefault()
+    if (!isAuthenticated) {
+      toast('Please sign in to ask a question', 'info')
+      navigate('/login')
+      return
+    }
+    const text = questionDraft.trim()
+    if (text.length < 5) {
+      toast('Please write at least 5 characters', 'error')
+      return
+    }
+    setAskingQuestion(true)
+    try {
+      const created = await catalogApi.askQuestion(id, text)
+      setQuestions((prev) => [created, ...prev])
+      setQuestionDraft('')
+      toast('Question posted to seller', 'success')
+    } catch (err) {
+      toast(err.message || 'Could not post question', 'error')
+    } finally {
+      setAskingQuestion(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="container-app flex min-h-[60vh] items-center justify-center py-24">
@@ -316,14 +398,29 @@ export function ProductPage() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={handleShare}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-[#2874f0] transition shrink-0 cursor-pointer"
-          >
-            <Share2 className="size-3.5" />
-            <span className="hidden sm:inline">Share</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={togglingWishlist}
+              onClick={handleToggleWishlist}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                wishlisted
+                  ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-200'
+                  : 'bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-rose-600'
+              }`}
+            >
+              <Heart className={`size-3.5 ${wishlisted ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <span className="hidden sm:inline">{wishlisted ? 'Saved' : 'Save'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-[#2874f0] transition shrink-0 cursor-pointer"
+            >
+              <Share2 className="size-3.5" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+          </div>
         </nav>
 
         {/* ── 2. SEAMLESS 2-COLUMN PRODUCT STAGE (NO WHITE BOX BORDERS) ── */}
@@ -619,12 +716,123 @@ export function ProductPage() {
                     </span>
                   </div>
                 ) : null}
+                {Array.isArray(item.specifications) && item.specifications.length > 0
+                  ? item.specifications.map((spec, idx) => (
+                      <div key={idx} className="grid grid-cols-3 py-2.5">
+                        <span className="font-semibold text-slate-500">{spec.key}</span>
+                        <span className="col-span-2 font-semibold text-slate-900">
+                          {spec.value}
+                        </span>
+                      </div>
+                    ))
+                  : null}
               </div>
             </div>
           </div>
         </div>
 
-        {/* ── 3. SIMILAR PRODUCTS SECTION ── */}
+        {/* ── 3. CUSTOMER REVIEWS & RATINGS ── */}
+        <section className="pt-8 border-t border-slate-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                Ratings &amp; Reviews
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {reviewStats.count || ratingCount || reviews.length} verified buyer{' '}
+                {(reviewStats.count || reviews.length) === 1 ? 'review' : 'reviews'}
+              </p>
+            </div>
+            {(reviewStats.average || ratingAvg) > 0 ? (
+              <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm font-extrabold text-emerald-700">
+                <span>{Number(reviewStats.average || ratingAvg).toFixed(1)}</span>
+                <Star className="size-4 fill-emerald-600 text-emerald-600" />
+              </div>
+            ) : null}
+          </div>
+
+          {reviews.length === 0 ? (
+            <p className="text-xs text-slate-500 bg-slate-50 rounded-2xl p-5">
+              No reviews yet for this product. Purchase and deliver an order to be the first to review!
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {reviews.map((rev) => (
+                <div key={rev._id} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      {rev.user?.name || 'Verified Buyer'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                      {rev.rating} <Star className="size-2.5 fill-current" />
+                    </span>
+                  </div>
+                  {rev.text ? (
+                    <p className="text-xs text-slate-700 leading-relaxed">{rev.text}</p>
+                  ) : null}
+                  {rev.sellerReply?.text ? (
+                    <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+                      <span className="font-bold text-slate-900">Seller Reply: </span>
+                      {rev.sellerReply.text}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ── 4. PRODUCT QUESTIONS & ANSWERS ── */}
+        <section className="pt-8 border-t border-slate-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+              <HelpCircle className="size-5 text-[#2874f0]" />
+              <span>Questions &amp; Answers</span>
+            </h2>
+          </div>
+
+          <form onSubmit={handleAskQuestion} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={questionDraft}
+              onChange={(e) => setQuestionDraft(e.target.value)}
+              placeholder="Ask the seller about size, material, warranty, or delivery..."
+              className="flex-1 h-10 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs sm:text-sm outline-none focus:border-[#2874f0] focus:bg-white"
+            />
+            <button
+              type="submit"
+              disabled={askingQuestion}
+              className="h-10 rounded-xl bg-slate-900 hover:bg-slate-800 px-5 text-xs font-bold text-white transition cursor-pointer disabled:opacity-50"
+            >
+              {askingQuestion ? 'Posting…' : 'Ask Question'}
+            </button>
+          </form>
+
+          {questions.length === 0 ? (
+            <p className="text-xs text-slate-500">No questions asked yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {questions.map((q) => (
+                <div key={q._id} className="rounded-2xl border border-slate-100 bg-white p-4 space-y-1.5 text-xs">
+                  <p className="font-bold text-slate-900">Q: {q.question}</p>
+                  {q.answer?.text ? (
+                    <p className="text-slate-700">
+                      <span className="font-bold text-emerald-700">A: </span>
+                      {q.answer.text}
+                    </p>
+                  ) : (
+                    <p className="text-slate-400 italic">Waiting for seller response</p>
+                  )}
+                  <p className="text-[11px] text-slate-400">
+                    Asked by {q.userId?.name || 'Shopper'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ── 5. SIMILAR PRODUCTS SECTION ── */}
         {similarProducts.length > 0 ? (
           <section className="pt-8 border-t border-slate-100">
             <div className="flex items-center justify-between pb-4">
@@ -684,7 +892,7 @@ export function ProductPage() {
                 <div className="flex h-11 sm:h-12 items-center justify-between rounded-xl bg-amber-50 px-2 sm:px-3">
                   <button
                     type="button"
-                    onClick={() => setQuantity(id, quantity - 1)}
+                    onClick={() => setQuantity(activeCartKey, quantity - 1)}
                     className="grid size-7 sm:size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
                     aria-label="Decrease"
                   >
@@ -698,7 +906,7 @@ export function ProductPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => setQuantity(id, quantity + 1)}
+                    onClick={() => setQuantity(activeCartKey, quantity + 1)}
                     className="grid size-7 sm:size-8 place-items-center rounded-lg bg-white text-slate-900 hover:bg-amber-100 transition cursor-pointer"
                     aria-label="Increase"
                   >

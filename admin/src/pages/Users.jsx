@@ -6,6 +6,9 @@ import {
   CheckCircle2,
   Users as UsersIcon,
   RefreshCw,
+  Eye,
+  MapPin,
+  ShoppingBag,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { api } from '@/services/api';
@@ -30,7 +33,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
+import { formatPaise } from '@/utils/formatters';
 import { cn } from '@/lib/utils';
 
 function normalizeRole(rawRole) {
@@ -80,6 +91,24 @@ export const Users = () => {
   const [editRole, setEditRole] = useState('CUSTOMER');
   const [editActive, setEditActive] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Customer Profile & Orders Sheet
+  const [detailSheet, setDetailSheet] = useState({ open: false, loading: false, user: null, orders: [] });
+
+  const openUserDetail = async (u) => {
+    setDetailSheet({ open: true, loading: true, user: u, orders: [] });
+    try {
+      const res = await api.getUserDetail(u.id);
+      setDetailSheet({
+        open: true,
+        loading: false,
+        user: res?.user || u,
+        orders: res?.orders || [],
+      });
+    } catch {
+      setDetailSheet((prev) => ({ ...prev, loading: false }));
+    }
+  };
 
   const filteredUsers = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -368,6 +397,15 @@ export const Users = () => {
                         <div className="inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
+                            onClick={() => openUserDetail(u)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
+                            title="View profile, addresses & orders"
+                            aria-label={`View ${u.name}`}
+                          >
+                            <Eye className="size-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openEditDialog(u)}
                             className="rounded-lg p-1.5 text-slate-500 hover:bg-[#eefaf6] hover:text-[#044e4a] transition cursor-pointer"
                             title="Edit role & status"
@@ -428,7 +466,11 @@ export const Users = () => {
                   <SelectItem value="CUSTOMER">Customer</SelectItem>
                   <SelectItem value="VENDOR">Seller / Vendor</SelectItem>
                   <SelectItem value="RIDER">Rider / Delivery Partner</SelectItem>
-                  <SelectItem value="ADMIN">Admin</SelectItem>
+                  <SelectItem value="OPS_ADMIN">Ops Admin</SelectItem>
+                  <SelectItem value="CATALOG_ADMIN">Catalog Admin</SelectItem>
+                  <SelectItem value="SUPPORT_ADMIN">Support Admin</SelectItem>
+                  <SelectItem value="FINANCE_ADMIN">Finance Admin</SelectItem>
+                  <SelectItem value="ADMIN">Super Admin</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -454,6 +496,67 @@ export const Users = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Customer Profile, Addresses & Orders Sheet */}
+      <Sheet open={detailSheet.open} onOpenChange={(open) => setDetailSheet((prev) => ({ ...prev, open }))}>
+        <SheetContent className="sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{detailSheet.user?.name || 'Customer Profile'}</SheetTitle>
+            <SheetDescription>
+              {detailSheet.user?.email} · {detailSheet.user?.phone || 'No phone'}
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="mt-5 space-y-5">
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                <MapPin className="size-3.5" /> Saved Addresses ({detailSheet.user?.addresses?.length || 0})
+              </h4>
+              {detailSheet.user?.addresses?.length ? (
+                <div className="space-y-2">
+                  {detailSheet.user.addresses.map((addr, idx) => (
+                    <div key={addr._id || idx} className="rounded-xl border border-[#e2ece8] bg-[#fafdfc] p-3 text-xs">
+                      <p className="font-bold text-slate-900">{addr.label || 'Address'}</p>
+                      <p className="text-slate-600 mt-0.5">
+                        {addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state} - {addr.pincode}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">No saved addresses.</p>
+              )}
+            </div>
+
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                <ShoppingBag className="size-3.5" /> Order History ({detailSheet.orders.length})
+              </h4>
+              {detailSheet.loading ? (
+                <p className="text-xs text-slate-400">Loading order history…</p>
+              ) : detailSheet.orders.length === 0 ? (
+                <p className="text-xs text-slate-400">No orders placed yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {detailSheet.orders.map((ord) => (
+                    <div key={ord._id} className="flex items-center justify-between rounded-xl border border-[#e2ece8] p-3 text-xs">
+                      <div>
+                        <p className="font-mono font-bold text-[#044e4a]">{ord.orderNumber}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {ord.vendorId?.name || ord.restaurant?.name || 'Store'} · {ord.orderStatus}
+                        </p>
+                      </div>
+                      <span className="font-extrabold text-slate-900">
+                        {formatPaise(ord.pricing?.totalPaise || ord.totalAmount || 0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

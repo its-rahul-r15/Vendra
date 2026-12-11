@@ -402,6 +402,18 @@ async function updateOrderStatus(orderId, newStatus, requestingUser, options = {
     }
   }
 
+  if (['CANCELLED', 'REJECTED'].includes(String(order.orderStatus).toUpperCase())) {
+    const listingItems = (order.items || [])
+      .filter((i) => i.listingId)
+      .map((i) => ({ listingId: i.listingId, quantity: i.quantity }));
+    if (listingItems.length) {
+      const { inventoryService } = require('../inventory');
+      await inventoryService
+        .releaseReservation(listingItems, order._id, actor, 'ORDER_STATUS_CANCELLED')
+        .catch(() => {});
+    }
+  }
+
   await order.save();
 
   await order.populate('user', 'name phone email');
@@ -483,6 +495,21 @@ async function cancelOrder(orderId, reason, requestingUser) {
     order.orderNumber = `FTF-${order._id.toString().slice(-6).toUpperCase()}`;
   }
   await order.save();
+
+  const listingItems = (order.items || [])
+    .filter((i) => i.listingId)
+    .map((i) => ({ listingId: i.listingId, quantity: i.quantity }));
+  if (listingItems.length) {
+    const { inventoryService } = require('../inventory');
+    await inventoryService
+      .releaseReservation(
+        listingItems,
+        order._id,
+        { id: requestingUser.id, role: requestingUser.role || 'customer' },
+        'ORDER_CANCELLED'
+      )
+      .catch(() => {});
+  }
 
   await order.populate('user', 'name phone email');
   await order.populate('restaurant', 'name phone address');
@@ -572,9 +599,38 @@ async function requestReturn(orderId, { reason, notes = '', images = [] }, reque
   return order;
 }
 
+async function getOrderInvoicePdf(orderId, requestingUser) {
+  await getOrderById(orderId, requestingUser);
+
+  const order = await Order.findById(orderId)
+    .populate('customerId', 'name email phone')
+    .populate('user', 'name email phone')
+    .populate('vendorId', 'name address phone kyc')
+    .populate('restaurant', 'name address phone');
+  if (!order) throw new NotFoundError('Order not found');
+
+  if (!order.invoice || order.invoice.status === 'NOT_GENERATED') {
+    const taxPaise = order.pricing?.taxPaise || 0;
+    const halfTax = Math.round(taxPaise / 2);
+    order.invoice = {
+      status: 'GENERATED',
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(order.orderNumber || order._id).slice(-6)}`,
+      gstNumber: order.vendorId?.kyc?.gstNumber || '',
+      gstBreakdown: { cgstPaise: halfTax, sgstPaise: halfTax, igstPaise: 0, totalTaxPaise: taxPaise },
+      generatedAt: new Date(),
+    };
+    await order.save();
+  }
+
+  const invoicePdfService = require('../../services/invoicePdf.service');
+  const pdfBuffer = await invoicePdfService.generateInvoicePdf(order.toObject());
+  return { pdfBuffer, order };
+}
+
 module.exports = {
   placeOrder,
   getOrderById,
+  getOrderInvoicePdf,
   getUserOrders,
   getRestaurantOrders,
   updateOrderStatus,

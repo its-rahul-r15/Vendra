@@ -16,6 +16,8 @@ import { Notifications } from './pages/Notifications';
 import { MasterData } from './pages/MasterData';
 import { AuditLogs } from './pages/AuditLogs';
 import { HeroConfig } from './pages/HeroConfig';
+import { Payouts } from './pages/Payouts';
+import { Support } from './pages/Support';
 import { Login } from './pages/Login';
 
 const ProtectedRoute = ({ children }) => {
@@ -53,6 +55,8 @@ export default function App() {
                 <Route path="users" element={<Users />} />
                 <Route path="notifications" element={<Notifications />} />
                 <Route path="master-data" element={<MasterData />} />
+                <Route path="payouts" element={<Payouts />} />
+                <Route path="support" element={<Support />} />
                 <Route path="audit-logs" element={<AuditLogs />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

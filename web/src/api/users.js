@@ -30,4 +30,20 @@ export const usersApi = {
   async deleteAddress(id) {
     await api.delete(`/users/me/addresses/${id}`)
   },
+
+  async wishlist() {
+    if (!getAccessToken()) return []
+    const { data } = unwrap(await api.get('/users/me/wishlist'))
+    return data?.wishlist || []
+  },
+
+  async addToWishlist(listingId) {
+    const { data } = unwrap(await api.post(`/users/me/wishlist/${listingId}`))
+    return data?.wishlist || []
+  },
+
+  async removeFromWishlist(listingId) {
+    const { data } = unwrap(await api.delete(`/users/me/wishlist/${listingId}`))
+    return data?.wishlist || []
+  },
 }

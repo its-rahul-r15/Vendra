@@ -146,6 +146,13 @@ export const vendorsApi = {
     return data
   },
 
+  async requestPayout(payload, vendorId) {
+    const { data } = unwrap(
+      await api.post('/vendors/my/payouts/request', payload, vendorHeader(vendorId)),
+    )
+    return data?.settlement || data
+  },
+
   async myReviews(params = {}, vendorId) {
     const { data } = unwrap(
       await api.get('/vendors/my/reviews', { params, ...vendorHeader(vendorId) }),
@@ -162,6 +169,39 @@ export const vendorsApi = {
       ),
     )
     return data?.review
+  },
+
+  async downloadOrderInvoice(orderId, vendorId) {
+    const res = await api.get(`/vendors/my/orders/${orderId}/invoice`, {
+      responseType: 'blob',
+      ...vendorHeader(vendorId),
+    })
+    return res.data
+  },
+
+  async myInventoryMovements(params = {}, vendorId) {
+    const { data } = unwrap(
+      await api.get('/vendors/my/inventory/movements', { params, ...vendorHeader(vendorId) }),
+    )
+    return data
+  },
+
+  async myQuestions(params = {}, vendorId) {
+    const { data } = unwrap(
+      await api.get('/vendors/my/questions', { params, ...vendorHeader(vendorId) }),
+    )
+    return data
+  },
+
+  async answerQuestion(questionId, text, vendorId) {
+    const { data } = unwrap(
+      await api.post(
+        `/vendors/my/questions/${questionId}/answer`,
+        { text },
+        vendorHeader(vendorId),
+      ),
+    )
+    return data?.question
   },
 
   async updateSettings(payload, vendorId) {

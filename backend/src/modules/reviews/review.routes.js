@@ -22,4 +22,9 @@ router.get('/restaurant/:restaurantId', async (req, res) => {
   success(res, { reviews }, 'Reviews retrieved', 200, meta);
 });
 
+router.get('/product/:listingId', async (req, res) => {
+  const { reviews, stats, meta } = await reviewService.getProductReviews(req.params.listingId, req.query);
+  success(res, { reviews, stats }, 'Product reviews retrieved', 200, meta);
+});
+
 module.exports = router;

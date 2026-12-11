@@ -60,6 +60,25 @@ const createSellerProductSchema = z.object({
   leadTimeDays: z.coerce.number().int().min(0).max(60).optional().default(0),
   unit: z.string().trim().max(30).optional().default('piece'),
   gstPercent: z.coerce.number().min(0).max(28).optional().default(5),
+  sku: z.string().trim().max(80).optional().default(''),
+  weightGrams: z.coerce.number().nonnegative().optional(),
+  dimensions: z
+    .object({
+      lengthCm: z.coerce.number().nonnegative().optional(),
+      widthCm: z.coerce.number().nonnegative().optional(),
+      heightCm: z.coerce.number().nonnegative().optional(),
+    })
+    .optional(),
+  specifications: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(60),
+        value: z.string().trim().min(1).max(200),
+      })
+    )
+    .max(20)
+    .optional(),
+  colors: z.array(z.string().trim().max(40)).max(15).optional(),
   tags: z.array(z.string().trim().max(40)).max(15).optional().default([]),
 });
 
@@ -142,6 +161,12 @@ const updateSellerSettingsSchema = z.object({
     .optional(),
 });
 
+const requestPayoutSchema = z.object({
+  amountPaise: z.coerce.number().int().positive('Payout amount must be > 0').optional(),
+  payoutMethod: z.enum(['BANK_TRANSFER', 'UPI']).default('BANK_TRANSFER'),
+  notes: z.string().trim().max(300).optional().default(''),
+});
+
 module.exports = {
   applySellerSchema,
   createSellerProductSchema,
@@ -151,4 +176,5 @@ module.exports = {
   sellerReturnDecisionSchema,
   sellerReviewReplySchema,
   updateSellerSettingsSchema,
+  requestPayoutSchema,
 };

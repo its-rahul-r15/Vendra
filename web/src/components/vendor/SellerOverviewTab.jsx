@@ -101,6 +101,7 @@ export function SellerOverviewTab({ vendor, onNavigateTab }) {
   const trend = data?.salesTrend || []
   const topProducts = data?.topProducts || []
   const lowStock = data?.lowStockItems || []
+  const recentOrders = data?.recentOrders || []
   const maxTrendRev = Math.max(1, ...trend.map((d) => d.revenuePaise || 0))
 
   const statusSegments = useMemo(() => {
@@ -128,7 +129,7 @@ export function SellerOverviewTab({ vendor, onNavigateTab }) {
     {
       title: 'Delivered Revenue',
       value: formatINRFromPaise(s.grossRevenuePaise || 0),
-      pill: `Avg ${formatINRFromPaise(s.avgOrderValuePaise || 0)}`,
+      pill: `Avail: ${formatINRFromPaise(s.availableBalancePaise || 0)}`,
       positive: true,
       bg: 'bg-[#c9f0e8]',
       tab: 'earnings',
@@ -160,7 +161,7 @@ export function SellerOverviewTab({ vendor, onNavigateTab }) {
     {
       title: 'Active Products',
       value: String(s.activeProducts || 0),
-      pill: 'Live catalog',
+      pill: `${s.totalProducts ?? s.activeProducts ?? 0} total`,
       positive: true,
       bg: 'bg-[#cad8fd]',
       tab: 'products',
@@ -182,12 +183,12 @@ export function SellerOverviewTab({ vendor, onNavigateTab }) {
       tab: 'orders',
     },
     {
-      title: 'Cancelled Orders',
-      value: String(s.cancelledOrders || 0),
-      pill: `${s.totalOrders ? Math.round(((s.cancelledOrders || 0) / s.totalOrders) * 100) : 0}% rate`,
-      positive: (s.cancelledOrders || 0) === 0,
+      title: 'Pending Payouts',
+      value: formatINRFromPaise(s.pendingPayoutsPaise || 0),
+      pill: `Avg ${formatINRFromPaise(s.avgOrderValuePaise || 0)}`,
+      positive: true,
       bg: 'bg-[#b9e2fe]',
-      tab: 'orders',
+      tab: 'earnings',
     },
   ]
 
@@ -383,6 +384,62 @@ export function SellerOverviewTab({ vendor, onNavigateTab }) {
           ) : (
             <div className="h-36 flex items-center justify-center text-xs text-slate-500 bg-[#f7fbfa] rounded-2xl border border-[#edf4f1]">
               No completed sales recorded in this period yet.
+            </div>
+          )}
+        </div>
+
+        {/* Recent Orders */}
+        <div className="rounded-2xl border border-[#e2ece8] bg-white p-5 sm:p-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Recent Orders</h3>
+              <p className="text-xs text-slate-500">Latest orders needing attention or tracking</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.('orders')}
+              className="text-xs font-bold text-[#044e4a] hover:underline cursor-pointer"
+            >
+              View All Orders →
+            </button>
+          </div>
+          {recentOrders.length ? (
+            <div className="divide-y divide-[#edf4f1]">
+              {recentOrders.slice(0, 5).map((ord) => {
+                const st = String(ord.orderStatus || ord.status || 'PLACED').toUpperCase()
+                const totalP = Number(ord.pricing?.totalPaise) || 0
+                return (
+                  <div
+                    key={ord._id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-[#044e4a]">
+                        {ord.orderNumber || `#${String(ord._id).slice(-6)}`}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {ord.customerId?.name || 'Customer'} •{' '}
+                        {new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-[#eefaf6] px-2.5 py-0.5 text-[10px] font-bold text-[#044e4a]">
+                        {st.replace(/_/g, ' ')}
+                      </span>
+                      <span className="font-extrabold text-slate-900 tabular-nums">
+                        {formatINRFromPaise(totalP)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="h-24 flex items-center justify-center text-xs text-slate-500 bg-[#f7fbfa] rounded-2xl border border-[#edf4f1]">
+              No recent orders yet.
             </div>
           )}
         </div>

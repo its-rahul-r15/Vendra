@@ -56,6 +56,17 @@ async function requestReturn(req, res) {
   success(res, { order }, 'Return request submitted');
 }
 
+async function downloadInvoice(req, res) {
+  const { pdfBuffer, order } = await orderService.getOrderInvoicePdf(req.params.id, req.user);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="invoice-${order.invoice?.invoiceNumber || order.orderNumber}.pdf"`
+  );
+  res.setHeader('Content-Length', pdfBuffer.length);
+  return res.send(pdfBuffer);
+}
+
 module.exports = {
   placeOrder,
   getOrder,
@@ -64,5 +75,6 @@ module.exports = {
   updateStatus,
   cancelOrder,
   requestReturn,
+  downloadInvoice,
   getCurrentFees,
 };

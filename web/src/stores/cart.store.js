@@ -1,14 +1,47 @@
 import { create } from 'zustand'
 import { catalogApi } from '@/api/catalog'
+import { cartApi } from '@/api/cart'
+import { getAccessToken } from '@/api/client'
 
 const STORAGE_KEY = 'vendra_cart_v2'
+
+function buildCartKey(id, variantName = null, color = null) {
+  return `${id}::${variantName || ''}::${color || ''}`
+}
+
+function normalizeServerCart(serverCart) {
+  const rawItems = Array.isArray(serverCart?.items) ? serverCart.items : []
+  const items = rawItems.map((it) => {
+    const id = String(it.listingId || it.menuItem?._id || it.menuItem || it.id || it._id)
+    const variantName = it.variantName || null
+    const color = it.color || null
+    return {
+      ...it,
+      id,
+      cartKey: it.cartKey || buildCartKey(id, variantName, color),
+      listingId: it.listingId ? String(it.listingId) : undefined,
+      menuItemId: it.menuItem ? String(it.menuItem?._id || it.menuItem) : undefined,
+      pricePaise: Number(it.pricePaise ?? it.price ?? 0),
+    }
+  })
+  const subtotal = items.reduce((sum, item) => sum + (Number(item.pricePaise) || 0) * (item.quantity || 1), 0)
+  return {
+    items,
+    subtotal,
+    vendorId: items[0]?.vendorId ? String(items[0].vendorId) : null,
+    vendorName: items[0]?.vendorName || null,
+  }
+}
 
 function readCart() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { items: [], subtotal: 0, vendorId: null, vendorName: null }
     const parsed = JSON.parse(raw)
-    const items = Array.isArray(parsed.items) ? parsed.items : []
+    const items = (Array.isArray(parsed.items) ? parsed.items : []).map((it) => ({
+      ...it,
+      cartKey: it.cartKey || buildCartKey(it.listingId || it.menuItemId || it.id, it.variantName, it.color),
+    }))
     const subtotal = items.reduce((sum, item) => sum + (Number(item.pricePaise) || 0) * (item.quantity || 1), 0)
     return {
       items,
@@ -46,7 +79,27 @@ export const useCartStore = create((set, get) => ({
   loading: false,
 
   async refresh() {
-    return get().cart
+    if (!getAccessToken()) return get().cart
+    try {
+      const localItems = (get().cart?.items || []).filter((i) => i.type === 'listing' || i.listingId)
+      const serverCart = localItems.length
+        ? await cartApi.sync(
+            localItems.map((i) => ({
+              listingId: i.listingId || i.id,
+              quantity: i.quantity,
+              variantName: i.variantName || undefined,
+              color: i.color || undefined,
+            }))
+          )
+        : await cartApi.get()
+      const normalized = normalizeServerCart(serverCart)
+      if (normalized.items.length > 0 || localItems.length === 0) {
+        persistCart(normalized, set)
+      }
+      return get().cart
+    } catch {
+      return get().cart
+    }
   },
 
   /**
@@ -54,7 +107,6 @@ export const useCartStore = create((set, get) => ({
    * Can accept either a catalog listing or a restaurant menu item.
    */
   async addItem(productOrItem, quantity = 1, options = {}) {
-    // If a string ID is passed, load listing from API
     let itemToProcess = productOrItem
     if (typeof productOrItem === 'string') {
       try {
@@ -71,28 +123,41 @@ export const useCartStore = create((set, get) => ({
 
     const isListing = Boolean(itemToProcess.pricePaise !== undefined || itemToProcess.itemId)
     const id = String(itemToProcess._id || itemToProcess.id || itemToProcess.listingId || itemToProcess.menuItemId)
-    
-    let itemPayload = null
+    const variantName = options.variant || null
+    const color = options.color || null
+    const cartKey = buildCartKey(id, variantName, color)
+
     const currentCart = get().cart
     const items = [...currentCart.items]
 
     if (isListing) {
       const itemData = itemToProcess.itemId || itemToProcess.product || {}
-      const pricePaise = Number(itemToProcess.pricePaise || 0)
-      const mrpPaise = Number(itemToProcess.mrpPaise || pricePaise)
+      const matchedVariant = variantName && Array.isArray(itemToProcess.variants)
+        ? itemToProcess.variants.find((v) => String(v.name) === String(variantName))
+        : null
+      const pricePaise = Number(matchedVariant?.pricePaise ?? itemToProcess.pricePaise ?? 0)
+      const mrpPaise = Number(matchedVariant?.mrpPaise ?? itemToProcess.mrpPaise ?? pricePaise)
       const vendor = itemToProcess.vendorId || {}
       const vendorId = vendor._id || vendor.id || currentCart.vendorId
       const vendorName = vendor.name || currentCart.vendorName || 'Vendra Marketplace'
 
-      const existingIndex = items.findIndex((it) => it.id === id || it.listingId === id)
+      const existingIndex = items.findIndex(
+        (it) => (it.cartKey || buildCartKey(it.listingId || it.id, it.variantName, it.color)) === cartKey
+      )
       if (existingIndex > -1) {
-        items[existingIndex].quantity = Math.min(items[existingIndex].quantity + quantity, 20)
+        items[existingIndex] = {
+          ...items[existingIndex],
+          quantity: Math.min(items[existingIndex].quantity + quantity, 20),
+        }
       } else {
-        itemPayload = {
+        items.push({
+          cartKey,
           id,
           listingId: id,
           type: 'listing',
           name: itemData.name || itemToProcess.name || 'Product',
+          variantName,
+          color,
           pricePaise,
           mrpPaise,
           quantity,
@@ -100,28 +165,45 @@ export const useCartStore = create((set, get) => ({
           image: itemData.media?.find((m) => m.isPrimary)?.url || itemData.media?.[0]?.url || itemToProcess.image || '',
           vendorId,
           vendorName,
-        }
-        items.push(itemPayload)
+        })
       }
       persistCart({ items, vendorId, vendorName }, set)
+      if (getAccessToken()) {
+        cartApi
+          .addItem({
+            listingId: id,
+            quantity,
+            variantName: variantName || undefined,
+            color: color || undefined,
+          })
+          .then((sc) => {
+            if (sc) persistCart(normalizeServerCart(sc), set)
+          })
+          .catch(() => {})
+      }
     } else {
-      // Restaurant / Food Menu Item
-      // Prices from menuItem model are in standard units (INR) or paise depending on field
       const rawPrice = productOrItem.price || 0
-      // If rawPrice > 1000, likely paise, otherwise rupees -> convert to paise
       const pricePaise = rawPrice > 5000 ? rawPrice : Math.round(rawPrice * 100)
       const restaurantId = options.restaurantId || productOrItem.restaurant || currentCart.vendorId
       const restaurantName = options.restaurantName || currentCart.vendorName || 'Partner Store'
 
-      const existingIndex = items.findIndex((it) => it.id === id || it.menuItemId === id)
+      const existingIndex = items.findIndex(
+        (it) => (it.cartKey || buildCartKey(it.menuItemId || it.id, it.variantName, it.color)) === cartKey
+      )
       if (existingIndex > -1) {
-        items[existingIndex].quantity = Math.min(items[existingIndex].quantity + quantity, 20)
+        items[existingIndex] = {
+          ...items[existingIndex],
+          quantity: Math.min(items[existingIndex].quantity + quantity, 20),
+        }
       } else {
-        itemPayload = {
+        items.push({
+          cartKey,
           id,
           menuItemId: id,
           type: 'menu_item',
           name: productOrItem.name || 'Item',
+          variantName,
+          color,
           pricePaise,
           mrpPaise: pricePaise,
           quantity,
@@ -130,21 +212,24 @@ export const useCartStore = create((set, get) => ({
           isVeg: productOrItem.isVeg ?? true,
           vendorId: restaurantId,
           vendorName: restaurantName,
-        }
-        items.push(itemPayload)
+        })
       }
       persistCart({ items, vendorId: restaurantId, vendorName: restaurantName }, set)
+      if (getAccessToken()) {
+        cartApi.addItem({ menuItemId: id, quantity }).catch(() => {})
+      }
     }
 
     return get().cart
   },
 
-  async setQuantity(id, quantity) {
+  async setQuantity(keyOrId, quantity) {
     const current = get().cart
-    const targetId = String(id)
+    const target = String(keyOrId)
     const items = current.items
       .map((item) => {
-        if (item.id === targetId || item.listingId === targetId || item.menuItemId === targetId) {
+        const key = item.cartKey || buildCartKey(item.listingId || item.menuItemId || item.id, item.variantName, item.color)
+        if (key === target || item.id === target || item.listingId === target || item.menuItemId === target) {
           return { ...item, quantity: Math.min(quantity, 20) }
         }
         return item
@@ -152,11 +237,19 @@ export const useCartStore = create((set, get) => ({
       .filter((item) => item.quantity > 0)
 
     persistCart({ items, vendorId: current.vendorId, vendorName: current.vendorName }, set)
+    if (getAccessToken()) {
+      const apiCall = quantity <= 0 ? cartApi.removeItem(target) : cartApi.updateItem(target, quantity)
+      apiCall
+        .then((sc) => {
+          if (sc) persistCart(normalizeServerCart(sc), set)
+        })
+        .catch(() => {})
+    }
     return get().cart
   },
 
-  async removeItem(id) {
-    return get().setQuantity(id, 0)
+  async removeItem(keyOrId) {
+    return get().setQuantity(keyOrId, 0)
   },
 
   async clear() {
@@ -166,5 +259,12 @@ export const useCartStore = create((set, get) => ({
       itemCount: 0,
       loading: false,
     })
+    if (getAccessToken()) {
+      cartApi.clear().catch(() => {})
+    }
+  },
+
+  async clearCart() {
+    return get().clear()
   },
 }))

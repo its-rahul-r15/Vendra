@@ -119,7 +119,9 @@ export function SellerSettingsTab({ vendor, onUpdated }) {
           panNumber: form.panNumber.trim().toUpperCase(),
           gstNumber: form.gstNumber.trim().toUpperCase(),
           bankAccountName: form.bankAccountName.trim(),
-          bankAccountNumber: form.bankAccountNumber.trim(),
+          ...(form.bankAccountNumber.trim() && !form.bankAccountNumber.trim().startsWith('*')
+            ? { bankAccountNumber: form.bankAccountNumber.trim() }
+            : {}),
           bankIfsc: form.bankIfsc.trim().toUpperCase(),
           upiId: form.upiId.trim(),
         },
